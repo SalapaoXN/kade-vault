@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>SUNHAVEN CHRONICLES — Pixel Action RPG</title>
+    <link rel="icon" href="../../favicon.svg" type="image/svg+xml" />
+    <meta name="description" content="SUNHAVEN CHRONICLES เกม Action RPG พิกเซลสดใส สร้างตัวละคร เลือกอาชีพ อัปสเตตัส ตีบวกอาวุธ ทำเควสต์ และล่าบอสในโลก MMO-Lite" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Kanit:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main id="app" class="sh-shell">
+      <canvas id="sh-canvas" aria-label="โลกของเกม Sunhaven Chronicles"></canvas>
+
+      <!-- ===== In-game HUD ===== -->
+      <section id="sh-hud" class="sh-hud is-hidden" aria-label="สถานะผู้เล่น">
+        <div class="sh-player" id="sh-player-panel">
+          <img id="sh-portrait" class="sh-portrait" alt="" width="44" height="44" />
+          <div class="sh-player-body">
+            <div class="sh-player-head">
+              <strong id="sh-name">Hero</strong>
+              <span class="sh-lv" id="sh-level">Lv.1</span>
+            </div>
+            <div class="sh-bar sh-bar--hp" title="HP"><i id="sh-hp-fill"></i><span id="sh-hp-text">100/100</span></div>
+            <div class="sh-bar sh-bar--mp" title="MP"><i id="sh-mp-fill"></i><span id="sh-mp-text">40/40</span></div>
+            <div class="sh-bar sh-bar--exp" title="EXP"><i id="sh-exp-fill"></i><span id="sh-exp-text">0%</span></div>
+          </div>
+        </div>
+        <div class="sh-wallet" aria-label="ทรัพยากร">
+          <span class="sh-chip sh-chip--gold" title="Gold"><b class="sh-ico sh-ico--gold"></b><span id="sh-gold">0</span></span>
+          <span class="sh-chip sh-chip--shard" title="Aether Shard"><b class="sh-ico sh-ico--shard"></b><span id="sh-shards">0</span></span>
+          <span class="sh-chip sh-chip--cp" title="Combat Power">CP <span id="sh-cp">0</span></span>
+        </div>
+        <ol class="sh-chat" id="sh-chat" aria-live="polite"></ol>
+
+        <div class="sh-top-center">
+          <div class="sh-zone-banner" id="sh-zone-banner"><small id="sh-zone-rec"></small><strong id="sh-zone-name"></strong></div>
+          <div class="sh-boss is-hidden" id="sh-boss">
+            <div class="sh-boss-name" id="sh-boss-name">BOSS</div>
+            <div class="sh-boss-bar"><i id="sh-boss-fill"></i></div>
+          </div>
+        </div>
+
+        <div class="sh-menu">
+          <button class="sh-mbtn" id="sh-btn-char" type="button" aria-label="ตัวละคร (C)">
+            <span>ตัวละคร</span><kbd>C</kbd><i class="sh-dot is-hidden" id="sh-char-dot"></i>
+          </button>
+          <button class="sh-mbtn" id="sh-btn-quest" type="button" aria-label="เควสต์ (Q)">
+            <span>เควสต์</span><kbd>Q</kbd>
+          </button>
+        </div>
+        <aside class="sh-tracker" id="sh-tracker" aria-label="เควสต์ปัจจุบัน"></aside>
+
+        <div class="sh-interact-hint is-hidden" id="sh-interact-hint"><kbd>E</kbd> <span id="sh-interact-text">คุย</span></div>
+
+        <!-- Desktop skill bar -->
+        <div class="sh-skillbar" id="sh-skillbar">
+          <div class="sh-slot sh-slot--atk"><span class="sh-slot-ico sh-slot-ico--atk"></span><kbd>CLICK</kbd></div>
+          <div class="sh-slot" data-skill="0"><img alt="" /><i class="sh-cd"></i><em class="sh-lock">Lv.1</em><kbd>1</kbd></div>
+          <div class="sh-slot" data-skill="1"><img alt="" /><i class="sh-cd"></i><em class="sh-lock">Lv.3</em><kbd>2</kbd></div>
+          <div class="sh-slot" data-skill="2"><img alt="" /><i class="sh-cd"></i><em class="sh-lock">Lv.6</em><kbd>3</kbd></div>
+          <div class="sh-slot sh-slot--dash"><span class="sh-slot-ico sh-slot-ico--dash"></span><i class="sh-cd"></i><kbd>SPACE</kbd></div>
+          <div class="sh-slot sh-slot--potion"><span class="sh-slot-ico sh-slot-ico--potion"></span><b class="sh-count" id="sh-potion-count">3</b><i class="sh-cd"></i><kbd>R</kbd></div>
+        </div>
+
+        <!-- Touch controls -->
+        <div class="sh-touch" id="sh-touch">
+          <div class="sh-stick-zone" id="sh-stick-zone">
+            <div class="sh-stick" id="sh-stick"><div class="sh-stick-knob" id="sh-stick-knob"></div></div>
+          </div>
+          <div class="sh-actions">
+            <button class="sh-tbtn sh-tbtn--interact is-hidden" id="sh-t-interact" type="button">คุย</button>
+            <button class="sh-tbtn sh-tbtn--potion" id="sh-t-potion" type="button" aria-label="ยา"><span class="sh-slot-ico sh-slot-ico--potion"></span><b class="sh-count" id="sh-t-potion-count">3</b><i class="sh-cd"></i></button>
+            <button class="sh-tbtn sh-tbtn--skill" data-skill="0" type="button"><img alt="" /><i class="sh-cd"></i><em class="sh-lock">Lv.1</em></button>
+            <button class="sh-tbtn sh-tbtn--skill" data-skill="1" type="button"><img alt="" /><i class="sh-cd"></i><em class="sh-lock">Lv.3</em></button>
+            <button class="sh-tbtn sh-tbtn--skill" data-skill="2" type="button"><img alt="" /><i class="sh-cd"></i><em class="sh-lock">Lv.6</em></button>
+            <button class="sh-tbtn sh-tbtn--dash" id="sh-t-dash" type="button">DASH<i class="sh-cd"></i></button>
+            <button class="sh-tbtn sh-tbtn--atk" id="sh-t-atk" type="button">ATK</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="sh-toast-stack" id="sh-toasts" aria-live="polite"></div>
+
+      <!-- ===== Title screen ===== -->
+      <section class="sh-screen sh-title" id="sh-title">
+        <div class="sh-title-card">
+          <p class="sh-kicker">KADE CARTRIDGE #02 • PIXEL ACTION RPG</p>
+          <h1 class="sh-logo">SUNHAVEN<span>CHRONICLES</span></h1>
+          <p class="sh-sub">สร้างฮีโร่ของคุณ เลือกอาชีพ อัปสเตตัส ตีบวกอาวุธ แล้วออกล่าบอสทั่วดินแดนซันเฮเวน</p>
+          <div class="sh-title-actions">
+            <button class="sh-btn sh-btn--primary is-hidden" id="sh-continue" type="button">เล่นต่อ <small id="sh-continue-meta"></small></button>
+            <button class="sh-btn" id="sh-new" type="button">สร้างตัวละครใหม่</button>
+          </div>
+          <p class="sh-foot">บันทึกอัตโนมัติ • เล่นได้ทั้ง iPad และคีย์บอร์ด</p>
+        </div>
+      </section>
+
+      <!-- ===== Character creation ===== -->
+      <section class="sh-screen sh-create is-hidden" id="sh-create">
+        <div class="sh-create-card">
+          <h2>เลือกอาชีพฮีโร่</h2>
+          <div class="sh-class-grid" id="sh-class-grid"></div>
+          <label class="sh-name-field">
+            <span>ชื่อตัวละคร</span>
+            <input id="sh-name-input" maxlength="12" autocomplete="off" spellcheck="false" placeholder="เช่น Salapao" />
+          </label>
+          <div class="sh-create-actions">
+            <button class="sh-btn" id="sh-create-back" type="button">ย้อนกลับ</button>
+            <button class="sh-btn sh-btn--primary" id="sh-create-go" type="button">เริ่มผจญภัย</button>
+          </div>
+          <p class="sh-warn is-hidden" id="sh-create-warn">การสร้างตัวละครใหม่จะเขียนทับเซฟเดิม</p>
+        </div>
+      </section>
+
+      <!-- ===== Generic modal ===== -->
+      <section class="sh-modal-wrap is-hidden" id="sh-modal-wrap" role="dialog" aria-modal="true">
+        <div class="sh-modal" id="sh-modal">
+          <header class="sh-modal-head">
+            <h2 id="sh-modal-title">Title</h2>
+            <button class="sh-x" type="button" data-act="close" aria-label="ปิด">✕</button>
+          </header>
+          <div class="sh-modal-body" id="sh-modal-body"></div>
+        </div>
+      </section>
+
+      <!-- ===== Death screen ===== -->
+      <section class="sh-screen sh-death is-hidden" id="sh-death">
+        <div class="sh-death-card">
+          <h2>คุณหมดสติ…</h2>
+          <p id="sh-death-text">ถูกเคลื่อนย้ายกลับเมือง</p>
+          <button class="sh-btn sh-btn--primary" id="sh-revive" type="button">ฟื้นคืนชีพที่ซันเฮเวน</button>
+        </div>
+      </section>
+    </main>
+
+    <script src="../../sdk/kade-sdk.js"></script>
+    <script src="./data.js"></script>
+    <script src="./sprites.js"></script>
+    <script src="./audio.js"></script>
+    <script src="./engine-core.js"></script>
+    <script src="./engine-world.js"></script>
+    <script src="./game.js"></script>
+  </body>
+</html>

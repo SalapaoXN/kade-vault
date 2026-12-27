@@ -1,7 +1,71 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-27T06:00:00Z",
+  "updatedAt": "2026-12-27T07:35:00Z",
   "games": [
+    {
+      "id": "sunhaven-chronicles",
+      "slug": "sunhaven-chronicles",
+      "title": "SUNHAVEN CHRONICLES",
+      "tagline": "2D Pixel Action RPG โลกสดใส เลือกอาชีพ อัปสเตตัส ตีบวกอาวุธ ล่าบอส และเซฟตัวละครถาวร",
+      "description": "ออกผจญภัยในดินแดนซันเฮเวนสไตล์ MMO-Lite ที่มีเมืองศูนย์กลาง NPC นักผจญภัย AI และ 3 พื้นที่ล่ามอนสเตอร์พร้อมบอสยักษ์ เลือกเล่นได้ 3 อาชีพ (Aegis Knight, Astral Mage, Gale Ranger) อัปค่าพลัง STR/AGI/INT/VIT และสกิลเฉพาะตัว ตีบวกอาวุธถึง +10 จ้างเพื่อนร่วมทีม และทำเควสต์รับรางวัลต่อเนื่องพร้อมระบบเซฟอัตโนมัติ",
+      "genres": ["RPG", "Action", "Pixel"],
+      "controls": ["touch", "keyboard", "mouse"],
+      "controlGuide": {
+        "touch": [
+          "ลากจอยสติ๊กด้านซ้ายเพื่อเคลื่อนที่รอบเมืองและสนามล่ามอนสเตอร์",
+          "กดค้างปุ่ม ATK ด้านขวาเพื่อโจมตี (ล็อกเป้าอัตโนมัติ) และแตะ DASH เพื่อพุ่งหลบพร้อมอมตะชั่วขณะ",
+          "แตะปุ่มสกิล 1-3 เพื่อใช้ท่าพิเศษ ปุ่มขวดยาเพื่อฟื้น HP และปุ่ม คุย/วาร์ป เมื่อยืนใกล้ NPC หรือประตูมิติ"
+        ],
+        "desktop": [
+          "เดินด้วยปุ่ม WASD หรือลูกศร • เล็งเมาส์แล้วคลิกซ้ายค้าง (หรือกด J) เพื่อโจมตี",
+          "กด Spacebar หรือ Shift เพื่อพุ่งหลบ • ปุ่ม 1 / 2 / 3 ใช้สกิลอาชีพ • ปุ่ม R ดื่มยาฟื้นพลัง",
+          "กด E เพื่อคุยกับ NPC หรือใช้ประตูมิติ • กด C เปิดหน้าอัปสเตตัส/สกิล • กด Q ดูเควสต์"
+        ]
+      },
+      "renderEngine": "canvas-2d",
+      "playerModes": ["single"],
+      "networkCapability": "offline",
+      "aspectRatio": "responsive",
+      "touchOptimized": true,
+      "entryUrl": "./games/sunhaven-chronicles/index.html",
+      "coverImage": "./games/sunhaven-chronicles/cover.jpg",
+      "accentColor": "#F5A623",
+      "version": "1.0.0",
+      "sdkVersion": "1.0",
+      "featured": true,
+      "achievements": [
+        {
+          "id": "first_quest",
+          "title": "FIRST CONTRACT",
+          "description": "ส่งเควสต์แรกให้ Quest Keeper สำเร็จ"
+        },
+        {
+          "id": "level_5",
+          "title": "RISING HERO",
+          "description": "อัปเลเวลตัวละครถึง Lv.5"
+        },
+        {
+          "id": "slime_king",
+          "title": "MOSS CROWN BREAKER",
+          "description": "ปราบ King Moss Slime บอสแห่งทุ่งหญ้าเขียวขจี"
+        },
+        {
+          "id": "aether_warden",
+          "title": "RUNE SHATTER",
+          "description": "ปราบ Aether Warden บอสแห่งซากปรักหักพังแสงจันทร์"
+        },
+        {
+          "id": "wyrmlord",
+          "title": "DRAGONFALL",
+          "description": "ปราบ Ignis Wyrmlord บอสแห่งหอคอยเพลิง"
+        },
+        {
+          "id": "legendary_forge",
+          "title": "MASTER SMITH",
+          "description": "ตีบวกอาวุธถึงระดับ +6 (Epic)"
+        }
+      ]
+    },
     {
       "id": "volt-breaker-dx",
       "slug": "volt-breaker",
@@ -32,7 +96,7 @@
       "accentColor": "#E6482E",
       "version": "1.0.0",
       "sdkVersion": "1.0",
-      "featured": true,
+      "featured": false,
       "achievements": [
         {
           "id": "first_clear",

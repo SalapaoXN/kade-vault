@@ -52,7 +52,7 @@ export function FeaturedHero({
             loading="eager"
           />
           <div className="hero__media-bar">
-            <span className="kade-tag kade-tag--vermilion">CARTRIDGE #01</span>
+            <span className="kade-tag kade-tag--vermilion">FEATURED CARTRIDGE</span>
             <span className="kade-tag kade-tag--emerald">
               <Smartphone size={13} aria-hidden="true" />
               iPAD &amp; DESKTOP

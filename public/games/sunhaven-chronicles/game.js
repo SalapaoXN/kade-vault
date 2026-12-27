@@ -1,0 +1,1446 @@
+/* SUNHAVEN CHRONICLES — part 3: zones, quests, renderer, UI/modals, input, SDK, main loop */
+(function () {
+  'use strict';
+  var H = window.__SH;
+  var D = H.D, S = H.S, A = H.A, SDK = H.SDK, G = H.G, T = H.T, el = H.el, canvas = H.canvas, ctx = H.ctx, view = H.view;
+  var clamp = H.clamp, dist = H.dist, rand = H.rand, randi = H.randi, pick = H.pick, fmt = H.fmt, esc = H.esc;
+
+  // ---------- toast & chat ----------
+  function toast(title, sub, kind) {
+    var d = document.createElement('div');
+    d.className = 'sh-toast' + (kind ? ' sh-toast--' + kind : '');
+    d.innerHTML = esc(title) + (sub ? '<small>' + esc(sub) + '</small>' : '');
+    el.toasts.appendChild(d);
+    setTimeout(function () {
+      d.classList.add('is-out');
+      setTimeout(function () {
+        if (d.parentNode) d.parentNode.removeChild(d);
+      }, 400);
+    }, 2600);
+  }
+
+  function chat(who, text, isSys) {
+    var li = document.createElement('li');
+    if (isSys) li.className = 'is-system';
+    li.innerHTML = '<b>[' + esc(who) + ']</b> ' + esc(text);
+    el.chat.appendChild(li);
+    while (el.chat.children.length > 4) el.chat.removeChild(el.chat.firstChild);
+    setTimeout(function () {
+      li.classList.add('is-fade');
+      setTimeout(function () {
+        if (li.parentNode) li.parentNode.removeChild(li);
+      }, 600);
+    }, 10000);
+  }
+
+  // ---------- quests ----------
+  function currentQuestDef() {
+    var s = G.save;
+    if (s.quest) {
+      return D.QUESTS.filter(function (q) {
+        return q.id === s.quest.id;
+      })[0] || null;
+    }
+    return null;
+  }
+  function nextMainQuest() {
+    return D.QUESTS[G.save.questIndex] || null;
+  }
+  function questDone(def, prog) {
+    if (!def || !prog) return false;
+    for (var i = 0; i < def.goals.length; i++) if ((prog.counts[i] || 0) < def.goals[i].count) return false;
+    return true;
+  }
+  function acceptQuest(isBounty) {
+    var s = G.save;
+    if (isBounty) {
+      var b = D.bountyFor(s.level);
+      s.bounty = { def: b, counts: [0] };
+      toast('รับภารกิจค่าหัว!', b.title, 'quest');
+    } else {
+      var q = nextMainQuest();
+      if (!q) return;
+      s.quest = { id: q.id, counts: q.goals.map(function () { return 0; }) };
+      toast('รับเควสต์ใหม่!', q.title, 'quest');
+    }
+    A.play('quest');
+    H.persist();
+    updateTracker();
+  }
+  function turnInQuest(isBounty) {
+    var s = G.save;
+    var def = isBounty ? s.bounty && s.bounty.def : currentQuestDef();
+    var prog = isBounty ? s.bounty : s.quest;
+    if (!def || !questDone(def, prog)) return;
+    var r = def.reward;
+    s.gold += r.gold || 0;
+    s.shards += r.shards || 0;
+    s.potions += r.potions || 0;
+    if (isBounty) s.bounty = null;
+    else {
+      s.quest = null;
+      s.questIndex++;
+      if (s.questIndex >= 1) H.unlockAch('first_quest');
+      if (def.id === 'q3' && s.unlockedZones.indexOf('ruins') < 0) s.unlockedZones.push('ruins');
+      if (def.id === 'q5' && s.unlockedZones.indexOf('spire') < 0) s.unlockedZones.push('spire');
+    }
+    toast('ส่งเควสต์สำเร็จ!', '+' + r.exp + ' EXP  +' + r.gold + 'G' + (r.shards ? '  +' + r.shards + ' Shard' : ''), 'quest');
+    A.play('levelUp');
+    H.gainExp(r.exp || 0);
+    H.persist();
+    updateTracker();
+  }
+  function questProgress(monId, zoneId, isBoss) {
+    var s = G.save;
+    function apply(def, prog) {
+      if (!def || !prog) return;
+      var changed = false;
+      var wasDone = questDone(def, prog);
+      def.goals.forEach(function (g, idx) {
+        if ((prog.counts[idx] || 0) >= g.count) return;
+        var hit = (g.kind === 'kill' && !isBoss && g.target === monId) || (g.kind === 'boss' && isBoss && g.target === monId) || (g.kind === 'zoneKill' && !isBoss && g.target === zoneId);
+        if (hit) {
+          prog.counts[idx] = (prog.counts[idx] || 0) + 1;
+          changed = true;
+        }
+      });
+      if (changed && !wasDone && questDone(def, prog)) {
+        toast('เควสต์สำเร็จแล้ว!', 'กลับไปส่งที่ Quest Keeper ในซันเฮเวน', 'quest');
+        A.play('quest');
+      }
+    }
+    apply(currentQuestDef(), s.quest);
+    if (s.bounty) apply(s.bounty.def, s.bounty);
+    updateTracker();
+  }
+
+  function goalLabel(g) {
+    if (g.kind === 'kill') return D.MONSTERS[g.target].name;
+    if (g.kind === 'boss') return D.BOSSES[g.target].name;
+    return 'มอนสเตอร์ใน ' + D.ZONES[g.target].name;
+  }
+
+  function updateTracker() {
+    if (!G.save) return;
+    var s = G.save;
+    var def = currentQuestDef();
+    var prog = s.quest;
+    var html = '';
+    if (def && prog) {
+      var done = questDone(def, prog);
+      html += '<h3><span>' + esc(def.title) + '</span>' + (done ? '<small>ส่งได้!</small>' : '') + '</h3>';
+      def.goals.forEach(function (g, i) {
+        var c = Math.min(g.count, prog.counts[i] || 0);
+        html += '<p class="' + (c >= g.count ? 'is-done' : '') + '"><span>' + esc(goalLabel(g)) + '</span><span>' + c + '/' + g.count + '</span></p>';
+      });
+      if (done) html += '<div class="sh-tr-hint">คุยกับ Quest Keeper ในเมือง</div>';
+    } else if (nextMainQuest()) {
+      html += '<h3><span>เควสต์หลักพร้อมรับ</span><small>!</small></h3><div class="sh-tr-hint">คุยกับ Quest Keeper (ขวาบนของลานเมือง)</div>';
+    } else if (s.bounty) {
+      var bd = s.bounty.def;
+      var bdone = questDone(bd, s.bounty);
+      html += '<h3><span>' + esc(bd.title) + '</span>' + (bdone ? '<small>ส่งได้!</small>' : '') + '</h3>';
+      html += '<p class="' + (bdone ? 'is-done' : '') + '"><span>' + esc(goalLabel(bd.goals[0])) + '</span><span>' + Math.min(bd.goals[0].count, s.bounty.counts[0]) + '/' + bd.goals[0].count + '</span></p>';
+    } else {
+      html += '<h3><span>พิชิตทุกเควสต์หลักแล้ว!</span></h3><div class="sh-tr-hint">รับค่าหัวกิลด์เพิ่มได้ที่ Quest Keeper</div>';
+    }
+    el.tracker.innerHTML = html;
+  }
+
+  // ---------- zone loading ----------
+  function getMap(zoneId) {
+    if (!G.mapCache[zoneId]) {
+      var m = zoneId === 'town' ? H.buildTown() : H.buildField(zoneId);
+      G.mapCache[zoneId] = { map: m, canvas: S.paintMap(m) };
+    }
+    return G.mapCache[zoneId];
+  }
+
+  function enterZone(zoneId, fromPortal) {
+    var z = D.ZONES[zoneId];
+    var cached = getMap(zoneId);
+    G.zoneId = zoneId;
+    G.map = cached.map;
+    G.mapCanvas = cached.canvas;
+    G.enemies = [];
+    G.projectiles = [];
+    G.hazards = [];
+    G.effects = [];
+    G.traps = [];
+    G.particles = [];
+    G.floaters = [];
+    G.drops = [];
+    G.timers = [];
+    G.npcs = [];
+    G.wanderers = [];
+    G.companions = [];
+    G.boss = null;
+    G.bossTimer = 0;
+    G.spawnTimer = 2;
+    el.boss.classList.add('is-hidden');
+
+    var sp = zoneId === 'town' && fromPortal ? G.map.portalSpawn : G.map.spawn;
+    if (!G.player) G.player = H.makePlayer(sp.x, sp.y);
+    else {
+      G.player.x = sp.x;
+      G.player.y = sp.y;
+      G.player.leap = null;
+      G.player.dashT = 0;
+      G.player.barrage = 0;
+      G.player.iframes = 0.6;
+      if (zoneId === 'town') {
+        G.player.hp = G.d.maxHp;
+        G.player.mp = G.d.maxMp;
+      }
+    }
+    if (G.save.companion) G.companions.push(H.makeCompanion(G.save.companion));
+
+    if (zoneId === 'town') {
+      G.npcs = [
+        { id: 'guild', name: 'Guild Master', role: 'อาชีพ & รีสเตตัส', sprite: 'npc:guild', x: 22 * T, y: 8 * T, r: 6 },
+        { id: 'smith', name: 'Blacksmith Orin', role: 'ตีบวกอาวุธ', sprite: 'npc:smith', x: 9.5 * T, y: 13.5 * T, r: 6 },
+        { id: 'quest', name: 'Quest Keeper', role: 'รับ/ส่งเควสต์', sprite: 'npc:quest', x: 35 * T, y: 10.5 * T, r: 6 },
+        { id: 'portal', name: 'Portal Mage', role: 'วาร์ปไปล่ามอน', sprite: 'npc:portal', x: 38.5 * T, y: 15 * T, r: 6 },
+        { id: 'healer', name: 'Lyra (Healer)', role: 'เพื่อนร่วมทีม', sprite: 'npc:healer', x: 9.5 * T, y: 21 * T, r: 6 },
+        { id: 'tank', name: 'Bram (Tank)', role: 'เพื่อนร่วมทีม', sprite: 'npc:tank', x: 11 * T, y: 22.5 * T, r: 6 },
+      ];
+      D.WANDERERS.forEach(function (w, i) {
+        G.wanderers.push(H.makeWanderer(w, (15 + i * 4) * T, (12 + (i % 2) * 8) * T));
+      });
+    } else {
+      for (var i = 0; i < z.count; i++) H.spawnZoneEnemy();
+      for (var j = 0; j < 2; j++) {
+        var pt = H.randomOpenPoint(80, true);
+        if (pt) G.wanderers.push(H.makeWanderer(D.WANDERERS[(j + (zoneId === 'ruins' ? 1 : zoneId === 'spire' ? 2 : 0)) % D.WANDERERS.length], pt.x, pt.y));
+      }
+    }
+
+    G.cam.x = G.player.x - view.vw / 2;
+    G.cam.y = G.player.y - view.vh / 2;
+    el.zoneName.textContent = z.name;
+    el.zoneRec.textContent = z.safe ? 'SAFE TOWN • ' + z.thai : 'RECOMMENDED Lv.' + z.rec + ' • ' + z.thai;
+    el.zoneBanner.classList.add('is-show');
+    G.banner = 3.2;
+    A.play('portal');
+    H.persist();
+    updateSkillIcons();
+    updateTracker();
+  }
+
+  function onBossDefeated(b) {
+    var def = b.def;
+    G.boss = null;
+    G.bossTimer = 60;
+    el.boss.classList.add('is-hidden');
+    G.save.bossKills[def.id] = (G.save.bossKills[def.id] || 0) + 1;
+    var g = randi(def.gold[0], def.gold[1]);
+    for (var i = 0; i < 8; i++) H.dropLoot(b.x, b.y, 'gold', Math.round(g / 8));
+    for (var j = 0; j < def.shards; j++) H.dropLoot(b.x, b.y, 'shard', 1);
+    H.dropLoot(b.x, b.y, 'potion', 2);
+    H.gainExp(def.exp);
+    toast('ปราบ ' + def.name + ' สำเร็จ!', '+' + def.exp + ' EXP • +' + def.shards + ' Shards', 'level');
+    H.chat('ระบบ', G.save.name + ' ปราบ ' + def.name + ' สำเร็จ!', true);
+    A.play('levelUp');
+    G.shake = 10;
+    questProgress(def.id, G.zoneId, true);
+    if (def.id === 'mossking') {
+      H.unlockAch('slime_king');
+      if (G.save.unlockedZones.indexOf('ruins') < 0) G.save.unlockedZones.push('ruins');
+    }
+    if (def.id === 'warden') {
+      H.unlockAch('aether_warden');
+      if (G.save.unlockedZones.indexOf('spire') < 0) G.save.unlockedZones.push('spire');
+    }
+    if (def.id === 'wyrm') H.unlockAch('wyrmlord');
+    H.persist();
+    H.submitScore(true);
+  }
+
+  function onDeath() {
+    G.dead = true;
+    var lost = Math.floor(G.save.gold * 0.1);
+    G.save.gold -= lost;
+    el.deathText.textContent = 'คุณสูญเสีย ' + lost + ' Gold และจะฟื้นคืนชีพที่น้ำพุกลางเมืองซันเฮเวน';
+    el.death.classList.remove('is-hidden');
+    H.persist();
+  }
+
+  // ---------- interactions ----------
+  function findInteract() {
+    var p = G.player;
+    var best = null;
+    var bd = 30;
+    G.npcs.forEach(function (n) {
+      var d = dist(p, n);
+      if (d < bd) {
+        bd = d;
+        best = { kind: 'npc', target: n, label: 'คุยกับ ' + n.name };
+      }
+    });
+    (G.map.pads || []).forEach(function (pad) {
+      var d = Math.hypot(p.x - pad.x, p.y - pad.y);
+      if (d < 24 && d < bd) {
+        bd = d;
+        best = { kind: 'pad', target: pad, label: pad.kind === 'return' ? 'กลับเมืองซันเฮเวน' : 'เปิดประตูมิติ' };
+      }
+    });
+    return best;
+  }
+
+  function doInteract() {
+    var it = G.interact;
+    if (!it) return;
+    A.play('click');
+    if (it.kind === 'pad') {
+      if (it.target.kind === 'return') enterZone('town', true);
+      else openModal('portal');
+      return;
+    }
+    openModal(it.target.id);
+  }
+
+  // ---------- modals ----------
+  function openModal(type, tab) {
+    G.modal = { type: type, tab: tab || 'stats' };
+    G.input.atkHeld = false;
+    G.input.stick.active = false;
+    G.input.stick.x = 0;
+    G.input.stick.y = 0;
+    renderModal();
+    el.modalWrap.classList.remove('is-hidden');
+  }
+  function closeModal() {
+    G.modal = null;
+    el.modalWrap.classList.add('is-hidden');
+  }
+
+  function npcHeader(id, text) {
+    return '<div class="sh-npc-talk"><img src="' + S.portraitURL('npc:' + id) + '" alt="" /><div class="sh-bubble">' + esc(text) + '</div></div>';
+  }
+
+  function renderModal() {
+    if (!G.modal || !G.save) return;
+    var s = G.save;
+    var d = G.d;
+    var cls = D.CLASSES[s.classId];
+    var m = G.modal;
+    var html = '';
+
+    if (m.type === 'char') {
+      el.modalTitle.textContent = s.name + ' — ' + cls.name + ' (Lv.' + s.level + ')';
+      var sp = H.statPointsAvail();
+      var skp = H.skillPointsAvail();
+      html += '<div class="sh-tabs">' +
+        '<button class="sh-tab' + (m.tab === 'stats' ? ' is-active' : '') + '" data-act="tab" data-val="stats">ค่าพลัง' + (sp > 0 ? ' (' + sp + ')' : '') + '</button>' +
+        '<button class="sh-tab' + (m.tab === 'skills' ? ' is-active' : '') + '" data-act="tab" data-val="skills">สกิล' + (skp > 0 ? ' (' + skp + ')' : '') + '</button>' +
+        '<button class="sh-tab' + (m.tab === 'info' ? ' is-active' : '') + '" data-act="tab" data-val="info">คู่มือ & เซฟ</button>' +
+        '</div>';
+      if (m.tab === 'stats') {
+        var tier = D.forgeTier(s.forge);
+        html += '<div class="sh-grid2"><div class="sh-card"><h3>ค่าสเตตัส <small>เหลือ ' + sp + ' แต้ม</small></h3>';
+        ['str', 'agi', 'int', 'vit'].forEach(function (k) {
+          var info = D.STAT_INFO[k];
+          html += '<div class="sh-row"><div class="sh-stat-name"><b>' + info.label + ' ' + d.stats[k] + ' <small>(' + info.thai + ')</small></b><small>' + info.desc + '</small></div>' +
+            '<button class="sh-plus" data-act="stat" data-val="' + k + '"' + (sp <= 0 ? ' disabled' : '') + '>+</button></div>';
+        });
+        html += '</div><div class="sh-card"><h3>พลังต่อสู้ <small>CP ' + fmt(d.power) + '</small></h3>' +
+          '<div class="sh-row"><span>อาวุธ</span><b>' + esc(D.WEAPON_NAMES[s.classId]) + ' +' + s.forge + ' <span class="sh-pill" style="background:' + tier.color + ';color:#fff">' + tier.thai + '</span></b></div>' +
+          '<div class="sh-row"><span>HP สูงสุด</span><b>' + d.maxHp + '</b></div>' +
+          '<div class="sh-row"><span>MP สูงสุด</span><b>' + d.maxMp + '</b></div>' +
+          '<div class="sh-row"><span>พลังโจมตี (ATK)</span><b>' + d.atk + '</b></div>' +
+          '<div class="sh-row"><span>พลังป้องกัน (DEF)</span><b>' + d.def + '</b></div>' +
+          '<div class="sh-row"><span>คริติคอล</span><b>' + Math.round(d.crit * 100) + '%</b></div>' +
+          '<div class="sh-row"><span>ความเร็วโจมตี / วิ่ง</span><b>' + Math.round(d.atkSpeed * 100) + '% / ' + Math.round((d.move / 74) * 100) + '%</b></div>' +
+          '</div></div>';
+      } else if (m.tab === 'skills') {
+        html += '<div class="sh-card"><h3>สกิลอาชีพ ' + cls.name + ' <small>เหลือ ' + skp + ' แต้มสกิล</small></h3>';
+        cls.skills.forEach(function (id, idx) {
+          var sk = D.SKILLS[id];
+          var rank = s.skillRanks[s.classId][id] || 0;
+          var locked = s.level < sk.unlock;
+          var canUp = !locked && skp > 0 && rank < D.MAX_SKILL_RANK;
+          html += '<div class="sh-skill-row' + (locked ? ' is-locked' : '') + '"><img src="' + S.skillIcon(id) + '" alt="" />' +
+            '<div><b>[' + (idx + 1) + '] ' + sk.name + ' (' + sk.thai + ')</b> ' +
+            (locked ? '<span class="sh-pill sh-pill--warn">ปลดล็อก Lv.' + sk.unlock + '</span>' : '<span class="sh-pill">Rank ' + rank + '/' + D.MAX_SKILL_RANK + '</span>') +
+            '<p>' + esc(sk.desc) + ' • MP ' + sk.mp + ' • CD ' + D.skillRankCd(sk.cd, Math.max(1, rank)).toFixed(1) + 's</p></div>' +
+            '<button class="sh-btn sh-btn--sm sh-btn--primary" data-act="skill" data-val="' + id + '"' + (!canUp ? ' disabled' : '') + '>' + (rank === 0 ? 'เรียน' : rank >= D.MAX_SKILL_RANK ? 'MAX' : 'อัป +1') + '</button></div>';
+        });
+        html += '</div>';
+      } else {
+        html += '<div class="sh-card"><h3>วิธีเล่น & สถิติ</h3><ul class="sh-help">' +
+          '<li><b>iPad / มือถือ:</b> ลากจอยซ้ายเพื่อเดิน • กดค้าง <b>ATK</b> (ล็อกเป้าอัตโนมัติ) • <b>DASH</b> หลบอมตะ • ปุ่มสกิล 1-3 และปุ่มยา</li>' +
+          '<li><b>คีย์บอร์ด:</b> WASD เดิน • คลิกซ้ายหรือ <b>J</b> โจมตี • <b>Space</b> พุ่งหลบ • <b>1/2/3</b> สกิล • <b>R</b> ดื่มยา • <b>E</b> คุย • <b>C/Q</b> หน้าต่าง</li>' +
+          '<li>เดินเข้าใกล้น้ำพุกลางเมืองซันเฮเวนเพื่อฟื้น HP/MP ฟรี • ล่าบอสได้ที่แท่นบูชาด้านบนสุดของแต่ละแผนที่</li>' +
+          '</ul><div class="sh-row" style="margin-top:8px"><span>มอนสเตอร์ที่กำจัดแล้ว</span><b>' + (s.totalKills || 0) + '</b></div>' +
+          '<div class="sh-actions-row">' +
+          (G.zoneId !== 'town' ? '<button class="sh-btn sh-btn--sm sh-btn--primary" data-act="warp" data-val="town">วาร์ปกลับซันเฮเวน</button>' : '') +
+          '<button class="sh-btn sh-btn--sm" data-act="save">บันทึกตอนนี้</button>' +
+          '<button class="sh-btn sh-btn--sm sh-btn--danger" data-act="title">กลับหน้าหลัก</button>' +
+          '</div></div>';
+      }
+    } else if (m.type === 'quest' || m.type === 'quests') {
+      el.modalTitle.textContent = m.type === 'quest' ? 'Quest Keeper' : 'บันทึกเควสต์';
+      if (m.type === 'quest') html += npcHeader('quest', pick(D.NPC_LINES.quest));
+      var cur = currentQuestDef();
+      var next = nextMainQuest();
+      if (cur && s.quest) {
+        var done = questDone(cur, s.quest);
+        html += '<div class="sh-card"><h3>เควสต์หลัก: ' + esc(cur.title) + ' <small>' + (done ? 'พร้อมส่ง!' : 'กำลังทำ') + '</small></h3><p>' + esc(cur.desc) + '</p>';
+        cur.goals.forEach(function (g, i) {
+          html += '<div class="sh-row"><span>' + esc(goalLabel(g)) + '</span><b>' + Math.min(g.count, s.quest.counts[i] || 0) + ' / ' + g.count + '</b></div>';
+        });
+        html += '<div class="sh-quest-reward"><span class="sh-pill">+' + cur.reward.exp + ' EXP</span><span class="sh-pill">+' + cur.reward.gold + 'G</span><span class="sh-pill sh-pill--alt">+' + cur.reward.shards + ' Shards</span></div>';
+        if (done && m.type === 'quest') html += '<button class="sh-btn sh-btn--good" data-act="turnin" data-val="main">ส่งเควสต์และรับรางวัล</button>';
+        else if (done) html += '<p><small>กลับไปคุยกับ Quest Keeper ในเมืองเพื่อส่งเควสต์</small></p>';
+        html += '</div>';
+      } else if (next) {
+        html += '<div class="sh-card"><h3>เควสต์หลักถัดไป: ' + esc(next.title) + '</h3><p>' + esc(next.desc) + '</p>' +
+          '<div class="sh-quest-reward"><span class="sh-pill">+' + next.reward.exp + ' EXP</span><span class="sh-pill">+' + next.reward.gold + 'G</span><span class="sh-pill sh-pill--alt">+' + next.reward.shards + ' Shards</span></div>' +
+          (m.type === 'quest' ? '<button class="sh-btn sh-btn--primary" data-act="accept" data-val="main">รับเควสต์</button>' : '<p><small>คุยกับ Quest Keeper ในเมืองเพื่อรับเควสต์</small></p>') + '</div>';
+      } else {
+        html += '<div class="sh-card"><h3>เควสต์หลักสำเร็จครบทั้งหมดแล้ว!</h3><p>คุณคือวีรบุรุษแห่งซันเฮเวน สามารถรับภารกิจค่าหัวด้านล่างซ้ำได้เรื่อยๆ</p></div>';
+      }
+      // Bounty
+      html += '<div class="sh-card" style="margin-top:10px">';
+      if (s.bounty) {
+        var bd = s.bounty.def;
+        var bdone = questDone(bd, s.bounty);
+        html += '<h3>' + esc(bd.title) + ' <small>' + (bdone ? 'พร้อมส่ง!' : 'กำลังทำ') + '</small></h3>' +
+          '<div class="sh-row"><span>' + esc(goalLabel(bd.goals[0])) + '</span><b>' + Math.min(bd.goals[0].count, s.bounty.counts[0]) + ' / ' + bd.goals[0].count + '</b></div>' +
+          (bdone && m.type === 'quest' ? '<div class="sh-actions-row"><button class="sh-btn sh-btn--good" data-act="turnin" data-val="bounty">รับรางวัลค่าหัว</button></div>' : '');
+      } else {
+        var nb = D.bountyFor(s.level);
+        html += '<h3>ค่าหัวกิลด์ (ทำซ้ำได้)</h3><p>' + esc(nb.desc) + '</p>' +
+          '<div class="sh-quest-reward"><span class="sh-pill">+' + nb.reward.exp + ' EXP</span><span class="sh-pill">+' + nb.reward.gold + 'G</span><span class="sh-pill sh-pill--alt">+' + nb.reward.shards + ' Shards</span></div>' +
+          (m.type === 'quest' ? '<button class="sh-btn sh-btn--sm sh-btn--primary" data-act="accept" data-val="bounty">รับค่าหัวกิลด์</button>' : '');
+      }
+      html += '</div>';
+    } else if (m.type === 'smith') {
+      el.modalTitle.textContent = 'Blacksmith Orin — ตีบวกอาวุธ';
+      html += npcHeader('smith', m.msg || pick(D.NPC_LINES.smith));
+      var tier2 = D.forgeTier(s.forge);
+      var cost = D.forgeCost(s.forge);
+      var maxed = s.forge >= D.FORGE_MAX;
+      var afford = s.gold >= cost.gold && s.shards >= cost.shards;
+      html += '<div class="sh-card"><div class="sh-forge">' +
+        '<div class="sh-weapon' + (m.fx ? ' is-' + m.fx : '') + '" style="--tier:' + tier2.color + '">+' + s.forge + '</div>' +
+        '<div><h3>' + esc(D.WEAPON_NAMES[s.classId]) + ' +' + s.forge + ' <span class="sh-pill" style="background:' + tier2.color + ';color:#fff">' + tier2.name + '</span></h3>' +
+        '<div class="sh-row"><span>พลังอาวุธปัจจุบัน</span><b>' + D.weaponPower(s.forge) + (maxed ? '' : ' → ' + D.weaponPower(s.forge + 1)) + '</b></div>' +
+        (maxed ? '<p><b>อาวุธถึงระดับสูงสุดแล้ว!</b></p>' :
+          '<div class="sh-row"><span>ค่าตีบวก</span><b>' + cost.gold + 'G' + (cost.shards ? ' + ' + cost.shards + ' Shards' : '') + '</b></div>' +
+          '<div class="sh-row"><span>โอกาสสำเร็จ</span><b>' + Math.round(cost.rate * 100) + '% (ไม่ลดระดับเมื่อพลาด)</b></div>' +
+          '<div class="sh-actions-row"><button class="sh-btn sh-btn--primary" data-act="forge"' + (!afford ? ' disabled' : '') + '>ตีบวกเป็น +' + (s.forge + 1) + '</button>' +
+          '<button class="sh-btn" data-act="buyPotion"' + (s.gold < 25 ? ' disabled' : '') + '>ซื้อยาฟื้น HP (25G)</button></div>') +
+        '</div></div></div>';
+    } else if (m.type === 'guild') {
+      el.modalTitle.textContent = 'Guild Master — เปลี่ยนอาชีพ & รีสเตตัส';
+      html += npcHeader('guild', pick(D.NPC_LINES.guild));
+      html += '<div class="sh-class-grid">';
+      Object.keys(D.CLASSES).forEach(function (k) {
+        var c = D.CLASSES[k];
+        var cur2 = k === s.classId;
+        html += '<button class="sh-class' + (cur2 ? ' is-active' : '') + '" data-act="switchClass" data-val="' + k + '">' +
+          '<img src="' + S.portraitURL('hero:' + k) + '" alt="" /><strong>' + c.name + '</strong><span>' + c.thai + '</span><span>' + (cur2 ? 'อาชีพปัจจุบัน' : 'เปลี่ยนฟรี') + '</span></button>';
+      });
+      html += '</div>';
+      var rcost = s.level * 25;
+      html += '<div class="sh-card"><div class="sh-row"><div><b>รีเซ็ตแต้มสเตตัสและสกิลทั้งหมด</b><br><small>คืนแต้มทั้งหมดเพื่อจัดสายใหม่</small></div>' +
+        '<button class="sh-btn sh-btn--sm sh-btn--primary" data-act="respec"' + (s.gold < rcost ? ' disabled' : '') + '>รีเซ็ต (' + rcost + 'G)</button></div></div>';
+    } else if (m.type === 'portal') {
+      el.modalTitle.textContent = 'ประตูมิติซันเฮเวน';
+      html += npcHeader('portal', pick(D.NPC_LINES.portal));
+      html += '<div class="sh-zone-list">';
+      D.ZONE_ORDER.forEach(function (zid) {
+        var z = D.ZONES[zid];
+        var unlocked = s.unlockedZones.indexOf(zid) >= 0 || s.level >= z.rec;
+        var bossDef = D.BOSSES[z.boss];
+        html += '<div class="sh-zone-item' + (!unlocked ? ' is-locked' : '') + '"><div>' +
+          '<strong>' + z.name + ' <span class="sh-pill' + (s.level < z.rec ? ' sh-pill--warn' : ' sh-pill--alt') + '">Lv.' + z.rec + '+</span></strong>' +
+          '<small>' + z.thai + ' • บอส: ' + bossDef.name + (s.bossKills[z.boss] ? ' (ปราบแล้ว ' + s.bossKills[z.boss] + ' ครั้ง)' : '') + '</small></div>' +
+          '<button class="sh-btn sh-btn--sm sh-btn--primary" data-act="warp" data-val="' + zid + '"' + (!unlocked ? ' disabled' : '') + '>' + (unlocked ? 'วาร์ป' : 'ล็อก') + '</button></div>';
+      });
+      html += '</div>';
+    } else if (m.type === 'healer' || m.type === 'tank') {
+      var comp = D.COMPANIONS[m.type];
+      var hired = s.hired && s.hired.indexOf(m.type) >= 0;
+      var active = s.companion === m.type;
+      el.modalTitle.textContent = comp.name + ' (' + comp.role + ')';
+      html += npcHeader(m.type, pick(D.NPC_LINES[m.type]));
+      html += '<div class="sh-card"><p>' + (m.type === 'healer' ? 'Lyra จะติดตามคุณไปทุกสนาม คอยรักษา HP และยิงลำแสงช่วยโจมตี' : 'Bram จะวิ่งเข้าชนมอนสเตอร์ ช่วยรับดาเมจและฟาดศัตรูให้คุณ') + '</p><div class="sh-actions-row">';
+      if (active) html += '<button class="sh-btn sh-btn--danger" data-act="dismiss">พักเพื่อนร่วมทีม</button>';
+      else if (hired) html += '<button class="sh-btn sh-btn--good" data-act="equipComp" data-val="' + m.type + '">พาออกผจญภัยด้วย</button>';
+      else html += '<button class="sh-btn sh-btn--primary" data-act="hireComp" data-val="' + m.type + '"' + (s.gold < comp.cost ? ' disabled' : '') + '>จ้างถาวร (' + comp.cost + 'G)</button>';
+      html += '</div></div>';
+    }
+
+    el.modalBody.innerHTML = html;
+  }
+
+  function handleModalAction(act, val) {
+    var s = G.save;
+    if (act === 'close') return closeModal();
+    if (act === 'tab') {
+      G.modal.tab = val;
+      return renderModal();
+    }
+    if (act === 'stat') {
+      if (H.statPointsAvail() <= 0) return;
+      s.stats[val]++;
+      H.refreshDerived();
+      A.play('click');
+      H.persist();
+      H.submitScore(false);
+      return renderModal();
+    }
+    if (act === 'skill') {
+      var sk = D.SKILLS[val];
+      var r = s.skillRanks[s.classId][val] || 0;
+      if (H.skillPointsAvail() <= 0 || s.level < sk.unlock || r >= D.MAX_SKILL_RANK) return;
+      s.skillRanks[s.classId][val] = r + 1;
+      A.play('quest');
+      H.persist();
+      updateSkillIcons();
+      return renderModal();
+    }
+    if (act === 'accept') {
+      acceptQuest(val === 'bounty');
+      return renderModal();
+    }
+    if (act === 'turnin') {
+      turnInQuest(val === 'bounty');
+      return renderModal();
+    }
+    if (act === 'forge') {
+      var cost = D.forgeCost(s.forge);
+      if (s.forge >= D.FORGE_MAX || s.gold < cost.gold || s.shards < cost.shards) return;
+      s.gold -= cost.gold;
+      s.shards -= cost.shards;
+      if (Math.random() <= cost.rate) {
+        s.forge++;
+        H.refreshDerived();
+        A.play('forgeOk');
+        G.modal.fx = 'glow';
+        G.modal.msg = 'สำเร็จ! ' + D.WEAPON_NAMES[s.classId] + ' เลื่อนขั้นเป็น +' + s.forge + ' แล้ว!';
+        if (s.forge >= 6) H.unlockAch('legendary_forge');
+        H.submitScore(true);
+      } else {
+        A.play('forgeFail');
+        G.modal.fx = 'shake';
+        G.modal.msg = 'ตีพลาด… วัสดุหายไป แต่อาวุธยังคงอยู่ระดับ +' + s.forge;
+      }
+      H.persist();
+      return renderModal();
+    }
+    if (act === 'buyPotion') {
+      if (s.gold < 25) return;
+      s.gold -= 25;
+      s.potions++;
+      A.play('coin');
+      G.modal.msg = 'ซื้อยาฟื้น HP เรียบร้อย! (มีทั้งหมด ' + s.potions + ' ขวด)';
+      H.persist();
+      return renderModal();
+    }
+    if (act === 'switchClass') {
+      if (val === s.classId || !D.CLASSES[val]) return;
+      s.classId = val;
+      var first = D.CLASSES[val].skills[0];
+      if (!s.skillRanks[val][first]) s.skillRanks[val][first] = 1;
+      H.refreshDerived();
+      G.player.hp = G.d.maxHp;
+      G.player.mp = G.d.maxMp;
+      A.play('levelUp');
+      toast('เปลี่ยนอาชีพเป็น ' + D.CLASSES[val].name + '!', '', 'quest');
+      updateSkillIcons();
+      H.persist();
+      H.submitScore(false);
+      return renderModal();
+    }
+    if (act === 'respec') {
+      var rc = s.level * 25;
+      if (s.gold < rc) return;
+      s.gold -= rc;
+      s.stats = { str: 0, agi: 0, int: 0, vit: 0 };
+      Object.keys(D.CLASSES).forEach(function (c) {
+        D.CLASSES[c].skills.forEach(function (sk, idx) {
+          s.skillRanks[c][sk] = idx === 0 ? 1 : 0;
+        });
+      });
+      H.refreshDerived();
+      A.play('quest');
+      toast('รีเซ็ตแต้มทั้งหมดแล้ว!', 'เปิดหน้าตัวละคร (C) เพื่ออัปใหม่', 'quest');
+      H.persist();
+      return renderModal();
+    }
+    if (act === 'warp') {
+      closeModal();
+      return enterZone(val, val === 'town');
+    }
+    if (act === 'hireComp') {
+      var comp = D.COMPANIONS[val];
+      if (s.gold < comp.cost) return;
+      s.gold -= comp.cost;
+      s.hired = s.hired || [];
+      if (s.hired.indexOf(val) < 0) s.hired.push(val);
+      s.companion = val;
+      G.companions = [H.makeCompanion(val)];
+      A.play('quest');
+      toast(comp.name + ' เข้าร่วมปาร์ตี้แล้ว!', '', 'quest');
+      H.persist();
+      return renderModal();
+    }
+    if (act === 'equipComp') {
+      s.companion = val;
+      G.companions = [H.makeCompanion(val)];
+      A.play('click');
+      H.persist();
+      return renderModal();
+    }
+    if (act === 'dismiss') {
+      s.companion = null;
+      G.companions = [];
+      A.play('click');
+      H.persist();
+      return renderModal();
+    }
+    if (act === 'save') {
+      H.persist();
+      toast('บันทึกความคืบหน้าแล้ว', '', 'quest');
+      return;
+    }
+    if (act === 'title') {
+      H.persist();
+      closeModal();
+      showTitle();
+      return;
+    }
+  }
+
+  el.modalWrap.addEventListener('click', function (ev) {
+    if (ev.target === el.modalWrap) return closeModal();
+    var btn = ev.target.closest('[data-act]');
+    if (!btn) return;
+    handleModalAction(btn.getAttribute('data-act'), btn.getAttribute('data-val'));
+  });
+
+  // ---------- HUD ----------
+  function updateSkillIcons() {
+    if (!G.save) return;
+    var cls = D.CLASSES[G.save.classId];
+    el.portrait.src = S.portraitURL('hero:' + G.save.classId);
+    document.querySelectorAll('[data-skill]').forEach(function (node) {
+      var i = Number(node.getAttribute('data-skill'));
+      var id = cls.skills[i];
+      var sk = D.SKILLS[id];
+      var img = node.querySelector('img');
+      if (img) img.src = S.skillIcon(id);
+      var lk = node.querySelector('.sh-lock');
+      if (lk) lk.textContent = 'Lv.' + sk.unlock;
+    });
+  }
+
+  function updateHUD() {
+    var s = G.save;
+    var p = G.player;
+    var d = G.d;
+    if (!s || !p || !d) return;
+    el.name.textContent = s.name;
+    el.level.textContent = 'Lv.' + s.level;
+    el.hpFill.style.width = clamp((p.hp / d.maxHp) * 100, 0, 100) + '%';
+    el.hpText.textContent = Math.ceil(p.hp) + '/' + d.maxHp;
+    el.mpFill.style.width = clamp((p.mp / d.maxMp) * 100, 0, 100) + '%';
+    el.mpText.textContent = Math.floor(p.mp) + '/' + d.maxMp;
+    var need = D.expToNext(s.level);
+    var expPct = s.level >= D.MAX_LEVEL ? 100 : clamp((s.exp / need) * 100, 0, 100);
+    el.expFill.style.width = expPct + '%';
+    el.expText.textContent = s.level >= D.MAX_LEVEL ? 'MAX' : Math.floor(expPct) + '%';
+    el.gold.textContent = fmt(s.gold);
+    el.shards.textContent = fmt(s.shards);
+    el.cp.textContent = fmt(d.power);
+    el.potionCount.textContent = s.potions;
+    el.tPotionCount.textContent = s.potions;
+    el.charDot.classList.toggle('is-hidden', H.statPointsAvail() <= 0 && H.skillPointsAvail() <= 0);
+
+    var cls = D.CLASSES[s.classId];
+    document.querySelectorAll('[data-skill]').forEach(function (node) {
+      var i = Number(node.getAttribute('data-skill'));
+      var id = cls.skills[i];
+      var sk = D.SKILLS[id];
+      var rank = s.skillRanks[s.classId][id] || 0;
+      node.classList.toggle('is-locked', rank <= 0);
+      node.classList.toggle('is-nomp', rank > 0 && p.mp < sk.mp);
+      var maxCd = D.skillRankCd(sk.cd, Math.max(1, rank));
+      var cdEl = node.querySelector('.sh-cd');
+      if (cdEl) cdEl.style.height = clamp((p.skillCd[i] / maxCd) * 100, 0, 100) + '%';
+    });
+    var dashPct = clamp((p.dashCd / 0.85) * 100, 0, 100) + '%';
+    var d1 = document.querySelector('.sh-slot--dash .sh-cd');
+    var d2 = document.querySelector('#sh-t-dash .sh-cd');
+    if (d1) d1.style.height = dashPct;
+    if (d2) d2.style.height = dashPct;
+
+    if (G.boss) {
+      el.bossFill.style.width = clamp((G.boss.hp / G.boss.maxHp) * 100, 0, 100) + '%';
+    }
+    if (G.interact) {
+      el.hint.classList.remove('is-hidden');
+      el.hintText.textContent = G.interact.label;
+      el.tInteract.classList.remove('is-hidden');
+      el.tInteract.textContent = G.interact.kind === 'pad' ? (G.interact.target.kind === 'return' ? 'กลับเมือง' : 'วาร์ป') : 'คุย';
+    } else {
+      el.hint.classList.add('is-hidden');
+      el.tInteract.classList.add('is-hidden');
+    }
+  }
+
+  // ---------- title / create screens ----------
+  function showTitle() {
+    G.mode = 'title';
+    el.hud.classList.add('is-hidden');
+    el.create.classList.add('is-hidden');
+    el.death.classList.add('is-hidden');
+    el.title.classList.remove('is-hidden');
+    G.lastSaveData = H.loadBestSave();
+    if (G.lastSaveData) {
+      el.cont.classList.remove('is-hidden');
+      el.contMeta.textContent = G.lastSaveData.name + ' • Lv.' + G.lastSaveData.level + ' ' + D.CLASSES[G.lastSaveData.classId].name;
+    } else el.cont.classList.add('is-hidden');
+    // Render Sunhaven Plaza live in the background!
+    var town = getMap('town');
+    G.map = town.map;
+    G.mapCanvas = town.canvas;
+    G.zoneId = 'town';
+  }
+
+  function showCreate() {
+    G.mode = 'create';
+    el.title.classList.add('is-hidden');
+    el.create.classList.remove('is-hidden');
+    el.createWarn.classList.toggle('is-hidden', !G.lastSaveData);
+    var html = '';
+    Object.keys(D.CLASSES).forEach(function (k) {
+      var c = D.CLASSES[k];
+      html += '<button type="button" class="sh-class' + (G.pendingCreateClass === k ? ' is-active' : '') + '" data-cls="' + k + '">' +
+        '<img src="' + S.portraitURL('hero:' + k) + '" alt="" /><strong>' + c.name + '</strong><span>' + c.thai + '</span><span>' + c.role + '</span>' +
+        '<div class="sh-class-skills">' + c.skills.map(function (sk) { return '<img src="' + S.skillIcon(sk) + '" alt="" />'; }).join('') + '</div></button>';
+    });
+    el.classGrid.innerHTML = html;
+    if (!el.nameInput.value) el.nameInput.value = 'Hero';
+  }
+
+  function startGame(save) {
+    G.save = H.normalizeSave(save);
+    H.refreshDerived();
+    G.mode = 'play';
+    G.dead = false;
+    G.player = null;
+    el.title.classList.add('is-hidden');
+    el.create.classList.add('is-hidden');
+    el.death.classList.add('is-hidden');
+    el.hud.classList.remove('is-hidden');
+    enterZone('town', false);
+    chat('ระบบ', 'ยินดีต้อนรับสู่ Sunhaven Plaza! คุยกับ Quest Keeper เพื่อรับเควสต์แรก', true);
+    H.submitScore(false);
+  }
+
+  el.cont.addEventListener('click', function () {
+    A.unlock();
+    A.play('click');
+    if (G.lastSaveData) startGame(G.lastSaveData);
+  });
+  document.getElementById('sh-new').addEventListener('click', function () {
+    A.unlock();
+    A.play('click');
+    showCreate();
+  });
+  document.getElementById('sh-create-back').addEventListener('click', function () {
+    A.play('click');
+    showTitle();
+  });
+  el.classGrid.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-cls]');
+    if (!b) return;
+    A.play('click');
+    G.pendingCreateClass = b.getAttribute('data-cls');
+    showCreate();
+  });
+  document.getElementById('sh-create-go').addEventListener('click', function () {
+    A.unlock();
+    A.play('levelUp');
+    var name = (el.nameInput.value || '').trim().slice(0, 12) || 'Hero';
+    startGame(D.newSave(name, G.pendingCreateClass));
+  });
+  document.getElementById('sh-revive').addEventListener('click', function () {
+    A.play('heal');
+    G.dead = false;
+    el.death.classList.add('is-hidden');
+    enterZone('town', false);
+  });
+  document.getElementById('sh-btn-char').addEventListener('click', function () {
+    A.play('click');
+    if (G.modal && G.modal.type === 'char') closeModal();
+    else openModal('char', H.statPointsAvail() > 0 ? 'stats' : H.skillPointsAvail() > 0 ? 'skills' : 'stats');
+  });
+  document.getElementById('sh-btn-quest').addEventListener('click', function () {
+    A.play('click');
+    if (G.modal && G.modal.type === 'quests') closeModal();
+    else openModal('quests');
+  });
+  el.tracker.addEventListener('click', function () {
+    A.play('click');
+    openModal('quests');
+  });
+
+  // ---------- input ----------
+  function setTouch(on) {
+    G.touch = !!on;
+    document.body.classList.toggle('is-touch', G.touch);
+  }
+  window.addEventListener('keydown', function (ev) {
+    A.unlock();
+    if (G.mode !== 'play') return;
+    if (ev.target && ev.target.tagName === 'INPUT') return;
+    G.input.keys[ev.code] = true;
+    if (ev.code === 'Escape') {
+      if (G.modal) closeModal();
+      return;
+    }
+    if (ev.code === 'KeyC') {
+      if (G.modal && G.modal.type === 'char') closeModal();
+      else if (!G.modal) openModal('char', 'stats');
+      return;
+    }
+    if (ev.code === 'KeyQ') {
+      if (G.modal && G.modal.type === 'quests') closeModal();
+      else if (!G.modal) openModal('quests');
+      return;
+    }
+    if (G.modal || G.dead) return;
+    if (ev.code === 'KeyE') doInteract();
+    if (ev.code === 'Space' || ev.code === 'ShiftLeft') {
+      ev.preventDefault();
+      G.input.dashQueued = true;
+    }
+    if (ev.code === 'Digit1') G.input.skillQueue.push(0);
+    if (ev.code === 'Digit2') G.input.skillQueue.push(1);
+    if (ev.code === 'Digit3') G.input.skillQueue.push(2);
+    if (ev.code === 'KeyR') G.input.potionQueued = true;
+    if (ev.code === 'KeyJ') G.input.atkHeld = true;
+  });
+  window.addEventListener('keyup', function (ev) {
+    G.input.keys[ev.code] = false;
+    if (ev.code === 'KeyJ') G.input.atkHeld = false;
+  });
+  canvas.addEventListener('pointermove', function (ev) {
+    if (ev.pointerType === 'touch') return;
+    G.input.mouse.x = ev.clientX * view.dpr;
+    G.input.mouse.y = ev.clientY * view.dpr;
+    G.input.mouse.active = true;
+  });
+  canvas.addEventListener('pointerdown', function (ev) {
+    A.unlock();
+    if (ev.pointerType === 'touch') {
+      setTouch(true);
+      return;
+    }
+    if (G.mode !== 'play' || G.modal || G.dead) return;
+    if (ev.button === 0) {
+      G.input.mouse.x = ev.clientX * view.dpr;
+      G.input.mouse.y = ev.clientY * view.dpr;
+      G.input.mouse.active = true;
+      G.input.atkHeld = true;
+    }
+  });
+  window.addEventListener('pointerup', function (ev) {
+    if (ev.pointerType !== 'touch') G.input.atkHeld = false;
+  });
+
+  // Virtual joystick
+  var stickZone = document.getElementById('sh-stick-zone');
+  var stickBase = document.getElementById('sh-stick');
+  var stickKnob = document.getElementById('sh-stick-knob');
+  var stickId = null;
+  var stickOrigin = { x: 0, y: 0 };
+  stickZone.addEventListener('pointerdown', function (ev) {
+    A.unlock();
+    setTouch(true);
+    if (stickId !== null) return;
+    stickId = ev.pointerId;
+    stickZone.setPointerCapture(stickId);
+    var r = stickBase.getBoundingClientRect();
+    stickOrigin.x = r.left + r.width / 2;
+    stickOrigin.y = r.top + r.height / 2;
+    updateStick(ev);
+  });
+  function updateStick(ev) {
+    var dx = ev.clientX - stickOrigin.x;
+    var dy = ev.clientY - stickOrigin.y;
+    var max = 44;
+    var d = Math.hypot(dx, dy);
+    if (d > max) {
+      dx = (dx / d) * max;
+      dy = (dy / d) * max;
+    }
+    stickKnob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+    G.input.stick.active = d > 6;
+    G.input.stick.x = dx / max;
+    G.input.stick.y = dy / max;
+  }
+  stickZone.addEventListener('pointermove', function (ev) {
+    if (ev.pointerId === stickId) updateStick(ev);
+  });
+  function endStick(ev) {
+    if (ev.pointerId !== stickId) return;
+    stickId = null;
+    stickKnob.style.transform = '';
+    G.input.stick.active = false;
+    G.input.stick.x = 0;
+    G.input.stick.y = 0;
+  }
+  stickZone.addEventListener('pointerup', endStick);
+  stickZone.addEventListener('pointercancel', endStick);
+
+  function bindTouchBtn(node, onDown, onUp) {
+    node.addEventListener('pointerdown', function (ev) {
+      ev.preventDefault();
+      A.unlock();
+      setTouch(true);
+      node.classList.add('is-pressed');
+      if (onDown) onDown();
+    });
+    function up() {
+      node.classList.remove('is-pressed');
+      if (onUp) onUp();
+    }
+    node.addEventListener('pointerup', up);
+    node.addEventListener('pointercancel', up);
+    node.addEventListener('pointerleave', up);
+  }
+  bindTouchBtn(document.getElementById('sh-t-atk'), function () { G.input.atkHeld = true; }, function () { G.input.atkHeld = false; });
+  bindTouchBtn(document.getElementById('sh-t-dash'), function () { G.input.dashQueued = true; });
+  bindTouchBtn(document.getElementById('sh-t-potion'), function () { G.input.potionQueued = true; });
+  bindTouchBtn(el.tInteract, function () { doInteract(); });
+  document.querySelectorAll('#sh-touch [data-skill]').forEach(function (btn) {
+    var i = Number(btn.getAttribute('data-skill'));
+    bindTouchBtn(btn, function () { G.input.skillQueue.push(i); });
+  });
+
+  // ---------- update ----------
+  function step(dt) {
+    G.time += dt;
+    if (G.mode !== 'play') {
+      // gentle orbit camera over Sunhaven Plaza on title screen
+      if (G.map) {
+        G.cam.x = 22 * T - view.vw / 2 + Math.cos(G.time * 0.25) * 32;
+        G.cam.y = 16 * T - view.vh / 2 + Math.sin(G.time * 0.2) * 20;
+      }
+      return;
+    }
+    if (G.portalPaused || G.modal || G.dead) return;
+    if (G.hitstop > 0) {
+      G.hitstop -= dt;
+      return;
+    }
+
+    // timers
+    for (var i = G.timers.length - 1; i >= 0; i--) {
+      G.timers[i].t -= dt;
+      if (G.timers[i].t <= 0) {
+        var fn = G.timers[i].fn;
+        G.timers.splice(i, 1);
+        fn();
+      }
+    }
+
+    H.updatePlayer(dt);
+    G.companions.forEach(function (c) { H.updateCompanion(c, dt); });
+    G.wanderers.forEach(function (w) { H.updateWanderer(w, dt); });
+
+    // enemies + boss
+    for (i = G.enemies.length - 1; i >= 0; i--) {
+      var e = G.enemies[i];
+      if (e.dead) {
+        G.enemies.splice(i, 1);
+        continue;
+      }
+      if (e.kind === 'boss') H.updateBoss(e, dt);
+      else H.updateEnemy(e, dt);
+    }
+    H.separate();
+
+    // zone respawns + boss trigger
+    if (G.zoneId !== 'town') {
+      var z = D.ZONES[G.zoneId];
+      var nonMinion = G.enemies.filter(function (e) { return e.kind === 'mon' && !e.minion; }).length;
+      if (nonMinion < z.count) {
+        G.spawnTimer -= dt;
+        if (G.spawnTimer <= 0) {
+          G.spawnTimer = 6;
+          H.spawnZoneEnemy();
+        }
+      }
+      if (!G.boss) {
+        if (G.bossTimer > 0) G.bossTimer -= dt;
+        else if (G.map.altar && Math.hypot(G.player.x - G.map.altar.x, G.player.y - G.map.altar.y) < 110) H.spawnBoss();
+      }
+    }
+
+    H.updateProjectiles(dt);
+    H.updateHazards(dt);
+    H.updateTraps(dt);
+    H.updateDrops(dt);
+
+    // effects / particles / floaters
+    for (i = G.effects.length - 1; i >= 0; i--) {
+      G.effects[i].t += dt;
+      if (G.effects[i].follow) {
+        G.effects[i].x = G.player.x;
+        G.effects[i].y = G.player.y - 6;
+      }
+      if (G.effects[i].t >= G.effects[i].life) G.effects.splice(i, 1);
+    }
+    for (i = G.particles.length - 1; i >= 0; i--) {
+      var pt = G.particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vy += pt.grav * dt;
+      pt.life -= dt;
+      if (pt.life <= 0) G.particles.splice(i, 1);
+    }
+    for (i = G.floaters.length - 1; i >= 0; i--) {
+      G.floaters[i].t += dt;
+      G.floaters[i].y -= 26 * dt;
+      if (G.floaters[i].t > 0.75) G.floaters.splice(i, 1);
+    }
+
+    // ambient particles
+    G.ambientT -= dt;
+    if (G.ambientT <= 0) {
+      G.ambientT = 0.25;
+      var col = G.zoneId === 'spire' ? '#FF9A3D' : G.zoneId === 'ruins' ? '#9ED8F5' : '#FFF6A8';
+      G.particles.push({ x: G.cam.x + Math.random() * view.vw, y: G.cam.y + Math.random() * view.vh, vx: rand(-6, 6), vy: G.zoneId === 'spire' ? -18 : rand(-6, 6), life: 2.2, max: 2.2, color: col, size: 1.5, grav: 0 });
+    }
+
+    // ambient world chat
+    G.chatTimer -= dt;
+    if (G.chatTimer <= 0 && G.wanderers.length) {
+      G.chatTimer = rand(10, 18);
+      var w = pick(G.wanderers);
+      var line = pick(D.CHAT_LINES);
+      w.bubble = { text: line, t: 4.5 };
+      if (G.zoneId === 'town') chat(w.name, line, false);
+    }
+
+    // camera
+    var tx = G.player.x - view.vw / 2;
+    var ty = G.player.y - 6 - view.vh / 2;
+    tx = clamp(tx, 0, Math.max(0, G.map.w * T - view.vw));
+    ty = clamp(ty, 0, Math.max(0, G.map.h * T - view.vh));
+    G.cam.x += (tx - G.cam.x) * Math.min(1, dt * 8);
+    G.cam.y += (ty - G.cam.y) * Math.min(1, dt * 8);
+    if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 20);
+
+    // interact & HUD
+    G.interact = findInteract();
+    if (G.banner > 0) {
+      G.banner -= dt;
+      if (G.banner <= 0) el.zoneBanner.classList.remove('is-show');
+    }
+    G.save.playTime = (G.save.playTime || 0) + dt;
+    G.saveTimer += dt;
+    if (G.saveTimer >= 20) H.persist();
+    G.hudTimer -= dt;
+    if (G.hudTimer <= 0) {
+      G.hudTimer = 0.08;
+      updateHUD();
+    }
+  }
+
+  // ---------- renderer ----------
+  function render() {
+    ctx.fillStyle = '#1c2a3a';
+    ctx.fillRect(0, 0, view.w, view.h);
+    if (!G.mapCanvas) return;
+
+    var sx = G.shake ? rand(-G.shake, G.shake) : 0;
+    var sy = G.shake ? rand(-G.shake, G.shake) : 0;
+    var cx = Math.floor(G.cam.x + sx);
+    var cy = Math.floor(G.cam.y + sy);
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.scale(view.zoom, view.zoom);
+    ctx.translate(-cx, -cy);
+
+    ctx.drawImage(G.mapCanvas, 0, 0);
+
+    // portal swirl & fountain sparkles
+    if (G.map.fountain) {
+      var f = G.map.fountain;
+      ctx.fillStyle = '#E9FDFF';
+      for (var k = 0; k < 4; k++) {
+        var fa = G.time * 2 + k * 1.57;
+        ctx.fillRect(Math.round(f.x + Math.cos(fa) * 6), Math.round(f.y - 4 + Math.sin(fa * 2) * 3), 2, 2);
+      }
+    }
+    (G.map.pads || []).forEach(function (pad) {
+      ctx.strokeStyle = '#7FE3F0';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(pad.x, pad.y, 7 + Math.sin(G.time * 4) * 2, G.time * 3, G.time * 3 + Math.PI * 1.4);
+      ctx.stroke();
+    });
+
+    // traps
+    G.traps.forEach(function (t) {
+      ctx.strokeStyle = 'rgba(127,227,240,0.7)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, t.r * 0.55, G.time * 8, G.time * 8 + Math.PI * 1.5);
+      ctx.stroke();
+    });
+
+    // hazards (ground telegraphs & active beams)
+    G.hazards.forEach(function (hz) {
+      var p = clamp((hz.age || 0) / hz.delay, 0, 1);
+      ctx.save();
+      if (hz.kind === 'circle') {
+        ctx.fillStyle = hz.fired ? 'rgba(255,255,255,0.75)' : 'rgba(230,72,46,0.22)';
+        ctx.beginPath();
+        ctx.arc(hz.x, hz.y, hz.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = hz.fired ? '#FFFFFF' : '#E6482E';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        if (!hz.fired) {
+          ctx.fillStyle = 'rgba(230,72,46,0.35)';
+          ctx.beginPath();
+          ctx.arc(hz.x, hz.y, hz.r * p, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (hz.kind === 'line') {
+        ctx.translate(hz.x, hz.y);
+        ctx.rotate(hz.ang);
+        ctx.fillStyle = hz.fired ? hz.color : 'rgba(230,72,46,0.28)';
+        ctx.fillRect(0, -hz.w / 2, hz.len, hz.w);
+        if (hz.fired) {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, -hz.w * 0.25, hz.len, hz.w * 0.5);
+        } else {
+          ctx.fillStyle = 'rgba(230,72,46,0.5)';
+          ctx.fillRect(0, (-hz.w / 2) * p, hz.len, hz.w * p);
+        }
+      } else if (hz.kind === 'cone') {
+        ctx.fillStyle = hz.fired ? 'rgba(255,154,61,0.65)' : 'rgba(230,72,46,0.24)';
+        ctx.beginPath();
+        ctx.moveTo(hz.x, hz.y);
+        ctx.arc(hz.x, hz.y, hz.len, hz.ang - hz.spread / 2, hz.ang + hz.spread / 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#E6482E';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      ctx.restore();
+    });
+
+    // drops
+    G.drops.forEach(function (d) {
+      var bob = Math.sin(G.time * 6 + d.x) * 1.5;
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.fillRect(Math.round(d.x - 2), Math.round(d.y + 1), 4, 2);
+      if (d.kind === 'gold') {
+        ctx.fillStyle = '#2B2233';
+        ctx.fillRect(Math.round(d.x - 3), Math.round(d.y - 4 + bob), 6, 6);
+        ctx.fillStyle = '#FFD23F';
+        ctx.fillRect(Math.round(d.x - 2), Math.round(d.y - 3 + bob), 4, 4);
+      } else if (d.kind === 'shard') {
+        ctx.fillStyle = '#2B2233';
+        ctx.fillRect(Math.round(d.x - 3), Math.round(d.y - 6 + bob), 6, 8);
+        ctx.fillStyle = '#7FE3F0';
+        ctx.fillRect(Math.round(d.x - 2), Math.round(d.y - 5 + bob), 4, 6);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(Math.round(d.x - 1), Math.round(d.y - 4 + bob), 1, 3);
+      } else {
+        ctx.fillStyle = '#2B2233';
+        ctx.fillRect(Math.round(d.x - 3), Math.round(d.y - 5 + bob), 6, 7);
+        ctx.fillStyle = '#E6482E';
+        ctx.fillRect(Math.round(d.x - 2), Math.round(d.y - 4 + bob), 4, 5);
+      }
+    });
+
+    // Y-sorted actors
+    var list = [];
+    if (G.mode === 'play' && G.player) list.push({ y: G.player.y, kind: 'player', o: G.player });
+    G.npcs.forEach(function (n) { list.push({ y: n.y, kind: 'npc', o: n }); });
+    G.wanderers.forEach(function (w) { list.push({ y: w.y, kind: 'wand', o: w }); });
+    G.companions.forEach(function (c) { list.push({ y: c.y, kind: 'comp', o: c }); });
+    G.enemies.forEach(function (e) { if (!e.hidden) list.push({ y: e.y, kind: e.kind, o: e }); });
+    list.sort(function (a, b) { return a.y - b.y; });
+
+    list.forEach(function (item) {
+      var o = item.o;
+      if (item.kind === 'player') {
+        var spr = S.get('hero:' + G.save.classId, o.moving && Math.floor(o.walkT) % 2, o.face < 0, o.flash > 0);
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.beginPath();
+        ctx.ellipse(o.x, o.y + 1, 6, 2.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (o.aegis > 0) {
+          ctx.strokeStyle = '#F5C542';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(o.x, o.y - 7, 11, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.save();
+        if (o.iframes > 0 && Math.floor(G.time * 24) % 2) ctx.globalAlpha = 0.5;
+        ctx.drawImage(spr, Math.round(o.x - 8), Math.round(o.y - 15 - (o.hop || 0)));
+        ctx.restore();
+      } else if (item.kind === 'npc' || item.kind === 'wand' || item.kind === 'comp') {
+        var fr = o.moving && Math.floor(o.walkT || 0) % 2;
+        var sp2 = S.get(o.sprite, fr, o.face < 0, false);
+        ctx.fillStyle = 'rgba(0,0,0,0.25)';
+        ctx.beginPath();
+        ctx.ellipse(o.x, o.y + 1, 5.5, 2.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.drawImage(sp2, Math.round(o.x - 8), Math.round(o.y - 15));
+        // quest marker
+        if (item.kind === 'npc' && o.id === 'quest' && G.save) {
+          var cur = currentQuestDef();
+          var ready = (cur && questDone(cur, G.save.quest)) || (G.save.bounty && questDone(G.save.bounty.def, G.save.bounty));
+          var avail = !cur && (nextMainQuest() || !G.save.bounty);
+          if (ready || avail) {
+            var qy = Math.round(o.y - 23 + Math.sin(G.time * 5) * 2);
+            ctx.fillStyle = '#2B2233';
+            ctx.fillRect(Math.round(o.x - 4), qy - 4, 8, 9);
+            ctx.fillStyle = ready ? '#7CFF8A' : '#FFD23F';
+            ctx.fillRect(Math.round(o.x - 3), qy - 3, 6, 7);
+            ctx.fillStyle = '#2B2233';
+            ctx.fillRect(Math.round(o.x - 1), qy - 2, 2, 3);
+            ctx.fillRect(Math.round(o.x - 1), qy + 2, 2, 1);
+          }
+        }
+      } else {
+        var scale = o.scale || 1;
+        var w = 16 * scale;
+        var hop = o.hop || (o.ai === 'hopper' && o.hopT > 0 ? Math.sin((o.hopT / 0.35) * Math.PI) * 5 : 0);
+        var sp3 = S.get(o.sprite, 0, o.face < 0, o.flash > 0);
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.beginPath();
+        ctx.ellipse(o.x, o.y + 1, o.r, o.r * 0.42, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.drawImage(sp3, Math.round(o.x - w / 2), Math.round(o.y - w + 1 - hop), w, w);
+        if (o.slow > 0) {
+          ctx.strokeStyle = '#7FE3F0';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(Math.round(o.x - o.r), Math.round(o.y - w + 1), o.r * 2, w);
+        }
+        if (o.stun > 0) {
+          ctx.fillStyle = '#FFD23F';
+          ctx.fillRect(Math.round(o.x - 3 + Math.cos(G.time * 10) * 4), Math.round(o.y - w - 2), 2, 2);
+          ctx.fillRect(Math.round(o.x + 1 - Math.cos(G.time * 10) * 4), Math.round(o.y - w - 2), 2, 2);
+        }
+        if (o.kind === 'mon' && o.hp < o.maxHp) {
+          var bw = 16;
+          ctx.fillStyle = '#2B2233';
+          ctx.fillRect(Math.round(o.x - bw / 2 - 1), Math.round(o.y - 18), bw + 2, 4);
+          ctx.fillStyle = '#E6482E';
+          ctx.fillRect(Math.round(o.x - bw / 2), Math.round(o.y - 17), Math.ceil((o.hp / o.maxHp) * bw), 2);
+        }
+      }
+    });
+
+    // projectiles
+    G.projectiles.forEach(function (pr) {
+      ctx.save();
+      if (pr.team === 'p') {
+        if (pr.kind === 'arrow') {
+          ctx.translate(pr.x, pr.y);
+          ctx.rotate(pr.ang);
+          ctx.fillStyle = '#2B2233';
+          ctx.fillRect(-5, -1.5, 10, 3);
+          ctx.fillStyle = '#FFF6E0';
+          ctx.fillRect(-4, -0.5, 8, 1);
+          ctx.fillStyle = '#9BCB3C';
+          ctx.fillRect(3, -1.5, 2, 3);
+        } else {
+          ctx.fillStyle = '#2B2233';
+          ctx.beginPath();
+          ctx.arc(pr.x, pr.y, pr.r + 1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = pr.kind === 'light' ? '#FFF6A8' : '#7FE3F0';
+          ctx.beginPath();
+          ctx.arc(pr.x, pr.y, pr.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(pr.x - 1, pr.y - 1, 2, 2);
+        }
+      } else {
+        ctx.fillStyle = '#2B2233';
+        ctx.beginPath();
+        ctx.arc(pr.x, pr.y, pr.r + 1.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = pr.color;
+        ctx.beginPath();
+        ctx.arc(pr.x, pr.y, pr.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(pr.x - 1, pr.y - 1, 2, 2);
+      }
+      ctx.restore();
+    });
+
+    // effects
+    G.effects.forEach(function (ef) {
+      var p = ef.t / ef.life;
+      ctx.save();
+      ctx.globalAlpha = 1 - p;
+      if (ef.type === 'slash') {
+        ctx.strokeStyle = ef.color;
+        ctx.lineWidth = 4 * (1 - p);
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, ef.r * (0.75 + p * 0.25), ef.ang - ef.arc / 2, ef.ang + ef.arc / 2);
+        ctx.stroke();
+      } else if (ef.type === 'ring') {
+        ctx.strokeStyle = ef.color;
+        ctx.lineWidth = 3 * (1 - p);
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, ef.r * (0.4 + p * 0.65), 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (ef.type === 'boom') {
+        ctx.fillStyle = ef.color;
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, ef.r * (0.5 + p * 0.5), 0, Math.PI * 2);
+        ctx.fill();
+      } else if (ef.type === 'mark') {
+        ctx.globalAlpha = 0.6;
+        ctx.strokeStyle = ef.color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, ef.r * (1 - p * 0.5), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    });
+
+    // particles
+    G.particles.forEach(function (pt) {
+      ctx.globalAlpha = clamp(pt.life / pt.max, 0, 1);
+      ctx.fillStyle = pt.color;
+      ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.size, pt.size);
+    });
+    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    // ---------- screen-space crisp labels & bubbles ----------
+    if (G.mode !== 'play') return;
+    function toScreen(wx, wy) {
+      return { x: (wx - cx) * view.zoom, y: (wy - cy) * view.zoom };
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    var fs = Math.round(11 * view.dpr);
+    ctx.font = '700 ' + fs + 'px Kanit, sans-serif';
+
+    function drawTag(wx, wy, text, bg, fg) {
+      var pt = toScreen(wx, wy);
+      if (pt.x < -80 || pt.x > view.w + 80 || pt.y < -40 || pt.y > view.h + 40) return;
+      var tw = ctx.measureText(text).width + 10 * view.dpr;
+      var th = fs + 5 * view.dpr;
+      ctx.fillStyle = bg;
+      ctx.fillRect(pt.x - tw / 2, pt.y - th, tw, th);
+      ctx.strokeStyle = '#2B2233';
+      ctx.lineWidth = Math.max(1.5, view.dpr);
+      ctx.strokeRect(pt.x - tw / 2, pt.y - th, tw, th);
+      ctx.fillStyle = fg;
+      ctx.fillText(text, pt.x, pt.y - 2 * view.dpr);
+    }
+
+    G.npcs.forEach(function (n) {
+      drawTag(n.x, n.y - 18, n.name, '#FFF6E0', '#2B2233');
+    });
+    G.companions.forEach(function (c) {
+      drawTag(c.x, c.y - 17, c.def.name, '#E8F7E0', '#2B2233');
+    });
+    G.wanderers.forEach(function (w) {
+      drawTag(w.x, w.y - 17, w.name + ' ' + w.title, 'rgba(43,34,51,0.72)', '#FFF6E0');
+      if (w.bubble) drawTag(w.x, w.y - 27, w.bubble.text, '#FFFFFF', '#2B2233');
+    });
+    (G.map.pads || []).forEach(function (pad) {
+      drawTag(pad.x, pad.y - 14, pad.kind === 'return' ? 'กลับซันเฮเวน' : 'ประตูมิติ', '#7FE3F0', '#2B2233');
+    });
+
+    // floating damage / loot numbers
+    G.floaters.forEach(function (fl) {
+      var pt = toScreen(fl.x, fl.y);
+      ctx.save();
+      ctx.globalAlpha = clamp(1 - fl.t / 0.75, 0, 1);
+      var fsz = Math.round((fl.big ? 17 : 13) * view.dpr);
+      ctx.font = '700 ' + fsz + 'px "Pixelify Sans", Kanit, sans-serif';
+      ctx.strokeStyle = '#2B2233';
+      ctx.lineWidth = 3 * view.dpr;
+      ctx.strokeText(fl.text, pt.x, pt.y);
+      ctx.fillStyle = fl.color;
+      ctx.fillText(fl.text, pt.x, pt.y);
+      ctx.restore();
+    });
+  }
+
+  // ---------- main loop ----------
+  var lastT = performance.now();
+  function loop(now) {
+    var dt = Math.min(0.05, (now - lastT) / 1000);
+    lastT = now;
+    step(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // ---------- SDK hooks ----------
+  Object.assign(H, {
+    toast: toast, chat: chat, onDeath: onDeath, onBossDefeated: onBossDefeated, questProgress: questProgress,
+  });
+
+  if (SDK) {
+    SDK.onInit(function (init) {
+      G.initPayload = init || {};
+      if (init && init.muted) {
+        G.muted = true;
+        A.setMuted(true);
+      }
+      if (init && init.inputMode === 'touch') setTouch(true);
+      if (G.mode === 'title') showTitle();
+    });
+    SDK.onPause(function () {
+      G.portalPaused = true;
+      H.persist();
+    });
+    SDK.onResume(function () {
+      G.portalPaused = false;
+      lastT = performance.now();
+    });
+    SDK.onMuteChange(function (m) {
+      G.muted = !!m;
+      A.setMuted(G.muted);
+    });
+    SDK.onRestart(function () {
+      // Safe restart for RPG: return to town with full HP/MP without wiping save!
+      if (G.mode === 'play' && G.save) {
+        closeModal();
+        G.dead = false;
+        el.death.classList.add('is-hidden');
+        enterZone('town', false);
+        toast('กลับสู่ซันเฮเวนพร้อมพลังเต็มเปี่ยม', '', 'quest');
+      } else showTitle();
+    });
+    SDK.ready({ capabilities: ['score', 'save-state', 'achievements', 'pause', 'mute'] });
+  } else {
+    showTitle();
+  }
+  if ('ontouchstart' in window || navigator.maxTouchPoints > 0) setTouch(true);
+  showTitle();
+})();

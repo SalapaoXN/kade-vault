@@ -1,0 +1,102 @@
+/* SUNHAVEN CHRONICLES — chiptune SFX synth (window.SunAudio) */
+(function (global) {
+  'use strict';
+  var ctx = null;
+  var master = null;
+  var muted = false;
+  var last = {};
+
+  function ensure() {
+    if (ctx) return ctx;
+    var AC = global.AudioContext || global.webkitAudioContext;
+    if (!AC) return null;
+    ctx = new AC();
+    master = ctx.createGain();
+    master.gain.value = muted ? 0 : 0.32;
+    master.connect(ctx.destination);
+    return ctx;
+  }
+
+  function unlock() {
+    var c = ensure();
+    if (c && c.state === 'suspended') c.resume();
+  }
+
+  function setMuted(m) {
+    muted = !!m;
+    if (master) master.gain.value = muted ? 0 : 0.32;
+  }
+
+  function tone(type, f0, f1, dur, vol, delay) {
+    var c = ensure();
+    if (!c || muted) return;
+    var t = c.currentTime + (delay || 0);
+    var o = c.createOscillator();
+    var g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    o.connect(g);
+    g.connect(master);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  function noise(dur, vol, hp, delay) {
+    var c = ensure();
+    if (!c || muted) return;
+    var t = c.currentTime + (delay || 0);
+    var len = Math.floor(c.sampleRate * dur);
+    var buf = c.createBuffer(1, len, c.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    var src = c.createBufferSource();
+    src.buffer = buf;
+    var f = c.createBiquadFilter();
+    f.type = 'highpass';
+    f.frequency.value = hp || 800;
+    var g = c.createGain();
+    g.gain.value = vol;
+    src.connect(f);
+    f.connect(g);
+    g.connect(master);
+    src.start(t);
+  }
+
+  var SFX = {
+    swing: function () { noise(0.08, 0.25, 2200); tone('square', 520, 260, 0.07, 0.05); },
+    shoot: function () { tone('square', 880, 440, 0.08, 0.06); },
+    bolt: function () { tone('triangle', 660, 1320, 0.12, 0.08); tone('sine', 990, 500, 0.1, 0.04, 0.02); },
+    cast: function () { tone('triangle', 440, 880, 0.18, 0.08); tone('square', 660, 1320, 0.14, 0.03, 0.05); },
+    hit: function () { noise(0.05, 0.2, 1200); tone('square', 220, 110, 0.06, 0.05); },
+    crit: function () { noise(0.07, 0.3, 900); tone('square', 990, 330, 0.1, 0.07); },
+    enemyDie: function () { tone('square', 440, 80, 0.2, 0.07); noise(0.12, 0.15, 600); },
+    hurt: function () { tone('sawtooth', 200, 90, 0.15, 0.08); },
+    levelUp: function () { [523, 659, 784, 1047].forEach(function (f, i) { tone('square', f, f, 0.14, 0.07, i * 0.09); }); tone('triangle', 1568, 1568, 0.3, 0.05, 0.36); },
+    coin: function () { tone('square', 988, 988, 0.05, 0.05); tone('square', 1319, 1319, 0.08, 0.05, 0.05); },
+    forgeOk: function () { noise(0.06, 0.3, 3000); [784, 988, 1175, 1568].forEach(function (f, i) { tone('triangle', f, f, 0.12, 0.07, 0.06 + i * 0.07); }); },
+    forgeFail: function () { noise(0.1, 0.3, 2500); tone('sawtooth', 300, 80, 0.4, 0.07, 0.05); },
+    bossRoar: function () { tone('sawtooth', 110, 55, 0.7, 0.12); noise(0.5, 0.2, 200); },
+    portal: function () { tone('sine', 300, 1200, 0.45, 0.08); tone('triangle', 600, 2400, 0.4, 0.04, 0.05); },
+    click: function () { tone('square', 660, 660, 0.03, 0.04); },
+    heal: function () { [659, 784, 988].forEach(function (f, i) { tone('sine', f, f, 0.16, 0.06, i * 0.06); }); },
+    quest: function () { [784, 988, 1319].forEach(function (f, i) { tone('square', f, f, 0.1, 0.06, i * 0.08); }); },
+    dash: function () { noise(0.12, 0.18, 1500); },
+    slam: function () { noise(0.25, 0.35, 150); tone('square', 120, 40, 0.3, 0.1); },
+    telegraph: function () { tone('square', 330, 330, 0.06, 0.03); },
+  };
+
+  function play(name) {
+    var now = Date.now();
+    if (last[name] && now - last[name] < 45) return;
+    last[name] = now;
+    var fn = SFX[name];
+    if (fn) {
+      try { fn(); } catch (_e) { /* ignore */ }
+    }
+  }
+
+  global.SunAudio = { play: play, unlock: unlock, setMuted: setMuted };
+})(window);
