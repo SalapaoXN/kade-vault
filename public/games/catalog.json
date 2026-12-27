@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-27T06:00:00Z",
+  "games": [
+    {
+      "id": "volt-breaker-dx",
+      "slug": "volt-breaker",
+      "title": "VOLT BREAKER DX",
+      "tagline": "ตีบอลทะลุเกราะ ผสาน Snap-Parry Overdrive การ์ดอัปเกรด และบอสคอร์สุดมันส์",
+      "description": "เกมแอคชัน-โร้กไลต์ทำลายบล็อกสไตล์ตู้อาเขตยุคใหม่ ควบคุมไม้ตีแบบ 1:1 ไร้การบังจอ กดจังหวะ Snap-Parry เพื่อชาร์จลูกบอล Overdrive ทะลุเกราะ เลือกการ์ดอัปเกรดระหว่างด่าน ฝ่า 5 ด่านพร้อมบอสคอร์และโหมด Endless พร้อมโค้ด Seed ชวนเพื่อนแข่งด่านเดียวกันได้",
+      "genres": ["Arcade", "Action", "Roguelite"],
+      "controls": ["touch", "keyboard", "mouse"],
+      "controlGuide": {
+        "touch": [
+          "ลากนิ้วบนแถบ Touch Pad ด้านล่างเพื่อเลื่อนไม้ตีแบบ 1:1 โดยนิ้วไม่บังสนาม",
+          "แตะปุ่ม SNAP ด้านขวาในจังหวะลูกบอลกระทบเพื่อฟาดเป็น Overdrive Ball ทะลุเกราะ",
+          "ถ้าเก็บการ์ด Magnet Clamp ให้กดค้างที่ปุ่ม SNAP เพื่อจับและเล็งปล่อยลูกบอล"
+        ],
+        "desktop": [
+          "เลื่อนเมาส์ หรือใช้ปุ่ม A / D หรือ ลูกศร ← / → เพื่อบังคับไม้ตี",
+          "กด Spacebar หรือคลิกซ้ายในจังหวะบอลกระทบเพื่อทำ Snap-Parry Overdrive",
+          "กดปุ่ม 1 / 2 / 3 เพื่อเลือกการ์ดอัปเกรดหลังจบแต่ละด่านได้ทันที"
+        ]
+      },
+      "renderEngine": "canvas-2d",
+      "playerModes": ["single"],
+      "networkCapability": "seed-challenge",
+      "aspectRatio": "responsive",
+      "touchOptimized": true,
+      "entryUrl": "/games/volt-breaker/index.html",
+      "coverImage": "/games/volt-breaker/cover.jpg",
+      "accentColor": "#E6482E",
+      "version": "1.0.0",
+      "sdkVersion": "1.0",
+      "featured": true,
+      "achievements": [
+        {
+          "id": "first_clear",
+          "title": "CIRCUIT BREAKER",
+          "description": "เคลียร์ด่านแรกได้สำเร็จ"
+        },
+        {
+          "id": "overdrive_master",
+          "title": "PARRY ACE",
+          "description": "ทำจังหวะ Snap-Parry Overdrive สำเร็จครบ 5 ครั้งในรอบเดียว"
+        },
+        {
+          "id": "combo_15",
+          "title": "CHAIN VOLTAGE",
+          "description": "ทำคอมโบต่อเนื่องถึง x15 โดยบอลไม่ตก"
+        },
+        {
+          "id": "no_miss_stage",
+          "title": "FLAWLESS RUN",
+          "description": "เคลียร์ด่านใดก็ได้โดยไม่เสียเกราะเลย"
+        },
+        {
+          "id": "boss_slayer",
+          "title": "OVERLORD CRUSHER",
+          "description": "ปราบบอส Overlord Core ในด่าน 5 ได้สำเร็จ"
+        },
+        {
+          "id": "score_15000",
+          "title": "HIGH VOLTAGE",
+          "description": "ทำคะแนนรวมเกิน 15,000 คะแนนในหนึ่งรอบ"
+        }
+      ]
+    }
+  ]
+}

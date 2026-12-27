@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>VOLT BREAKER DX</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;800&family=Kanit:wght@600;700;800&family=Space+Grotesk:wght@700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="app" class="vb-shell">
+      <!-- Compact In-Game Arcade HUD -->
+      <header class="vb-hud" aria-label="สถานะเกม">
+        <div class="vb-hud-group">
+          <div class="vb-pill vb-pill--stage">
+            <span class="vb-pill-label">STAGE</span>
+            <strong id="hud-stage">01</strong>
+          </div>
+          <div class="vb-pill vb-pill--score">
+            <span class="vb-pill-label">SCORE</span>
+            <strong id="hud-score">0</strong>
+          </div>
+          <div class="vb-pill vb-pill--combo" id="hud-combo-wrap">
+            <span class="vb-pill-label">COMBO</span>
+            <strong id="hud-combo">x1</strong>
+          </div>
+        </div>
+
+        <div class="vb-hud-group vb-hud-group--right">
+          <div class="vb-perks" id="hud-perks" aria-label="การ์ดอัปเกรดที่ใช้งานอยู่"></div>
+          <div class="vb-lives" id="hud-lives" aria-label="จำนวนเกราะคงเหลือ"></div>
+          <div class="vb-seed-chip" id="hud-seed" title="Seed Challenge Code">SEED</div>
+        </div>
+      </header>
+
+      <!-- Main Canvas Arena -->
+      <main class="vb-arena-wrap" id="arena-wrap">
+        <canvas id="game-canvas" aria-label="สนามเกม Volt Breaker DX"></canvas>
+
+        <!-- Title / Menu Overlay -->
+        <div id="overlay-menu" class="vb-overlay">
+          <div class="vb-card vb-card--menu">
+            <div class="vb-kicker">KADE CARTRIDGE #01 · ACTION ROGUELITE</div>
+            <h1 class="vb-logo">VOLT BREAKER <span>DX</span></h1>
+            <p class="vb-subtitle">
+              ฟาดจังหวะ <strong>SNAP-PARRY</strong> ชาร์จบอล <strong>OVERDRIVE</strong> ทะลุเกราะ สะสมการ์ดอัปเกรด แล้วโค่น Overlord Core!
+            </p>
+
+            <div class="vb-menu-stats">
+              <div>
+                <span>HIGH SCORE</span>
+                <strong id="menu-best">0</strong>
+              </div>
+              <div>
+                <span>BEST STAGE</span>
+                <strong id="menu-best-stage">ST-1</strong>
+              </div>
+              <div>
+                <span>SEED CODE</span>
+                <strong id="menu-seed">AUTO</strong>
+              </div>
+            </div>
+
+            <div class="vb-menu-actions">
+              <button id="btn-continue" type="button" class="vb-btn vb-btn--gold" hidden>
+                เล่นต่อจากเซฟ (<span id="continue-stage-label">ST-2</span>)
+              </button>
+              <button id="btn-start" type="button" class="vb-btn vb-btn--primary">
+                เริ่มเกมใหม่ (ARCADE)
+              </button>
+              <button id="btn-daily-seed" type="button" class="vb-btn vb-btn--secondary">
+                DAILY SEED CHALLENGE
+              </button>
+            </div>
+
+            <p class="vb-hint">
+              iPad: ลากแถบด้านล่าง + แตะ <strong>SNAP</strong> · PC: เมาส์ / A-D + <strong>SPACE</strong>
+            </p>
+          </div>
+        </div>
+
+        <!-- Upgrade Draft Overlay -->
+        <div id="overlay-draft" class="vb-overlay" hidden>
+          <div class="vb-card vb-card--draft">
+            <div class="vb-kicker vb-kicker--emerald">STAGE CLEAR · UPGRADE DRAFT</div>
+            <h2 id="draft-title">เลือกการ์ดอัปเกรด 1 ใบ</h2>
+            <p id="draft-sub" class="vb-subtitle">เพิ่มพลังให้ไม้ตีของคุณก่อนลุยด่านถัดไป</p>
+            <div id="draft-cards" class="vb-draft-grid"></div>
+          </div>
+        </div>
+
+        <!-- Game Over / Victory Overlay -->
+        <div id="overlay-end" class="vb-overlay" hidden>
+          <div class="vb-card vb-card--end">
+            <div id="end-kicker" class="vb-kicker">RUN COMPLETE</div>
+            <h2 id="end-title">GAME OVER</h2>
+            <p id="end-sub" class="vb-subtitle"></p>
+
+            <div class="vb-end-stats">
+              <div>
+                <span>FINAL SCORE</span>
+                <strong id="end-score">0</strong>
+              </div>
+              <div>
+                <span>STAGE</span>
+                <strong id="end-stage">01</strong>
+              </div>
+              <div>
+                <span>MAX COMBO</span>
+                <strong id="end-combo">x1</strong>
+              </div>
+              <div>
+                <span>OVERDRIVES</span>
+                <strong id="end-parries">0</strong>
+              </div>
+            </div>
+
+            <div class="vb-menu-actions">
+              <button id="btn-endless" type="button" class="vb-btn vb-btn--gold" hidden>
+                ลุยต่อ ENDLESS OVERDRIVE!
+              </button>
+              <button id="btn-replay" type="button" class="vb-btn vb-btn--primary">
+                เล่นอีกรอบ
+              </button>
+              <button id="btn-back-menu" type="button" class="vb-btn vb-btn--secondary">
+                กลับหน้าหลักเกม
+              </button>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- Dedicated iPad / Touch Mechanical Control Deck (Zero thumb occlusion) -->
+      <footer class="vb-deck" aria-label="แผงควบคุมทัชสกรีน">
+        <div id="touch-trackpad" class="vb-trackpad" aria-label="แถบลากเลื่อนไม้ตี">
+          <div class="vb-trackpad-ticks" aria-hidden="true"></div>
+          <div id="trackpad-thumb" class="vb-trackpad-thumb" aria-hidden="true"></div>
+          <span class="vb-trackpad-label">SLIDE TO MOVE PADDLE</span>
+        </div>
+
+        <button id="btn-snap" type="button" class="vb-snap-btn" aria-label="กด Snap Parry Overdrive">
+          <span class="vb-snap-main">SNAP</span>
+          <span id="snap-charge-label" class="vb-snap-sub">PARRY / LAUNCH</span>
+        </button>
+      </footer>
+    </div>
+
+    <script src="../../sdk/kade-sdk.js"></script>
+    <script src="./audio.js"></script>
+    <script src="./stages.js"></script>
+    <script src="./game.js"></script>
+  </body>
+</html>

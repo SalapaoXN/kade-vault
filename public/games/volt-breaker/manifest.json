@@ -1,0 +1,12 @@
+{
+  "id": "volt-breaker-dx",
+  "slug": "volt-breaker",
+  "title": "VOLT BREAKER DX",
+  "version": "1.0.0",
+  "sdkVersion": "1.0",
+  "renderEngine": "canvas-2d",
+  "entry": "index.html",
+  "cover": "cover.jpg",
+  "author": "KADE Arcade Lab",
+  "capabilities": ["score", "save-state", "achievements", "seed-challenge", "pause", "mute"]
+}

@@ -1,0 +1,142 @@
+.hero {
+  margin-top: var(--space-6);
+}
+
+.hero__cabinet {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  border: var(--border-ink);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-hard-lg);
+  overflow: hidden;
+}
+
+.hero__media {
+  position: relative;
+  background: var(--surface-stage);
+  border-right: var(--border-ink);
+  min-height: 300px;
+}
+
+.hero__cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  aspect-ratio: 16 / 9;
+}
+
+.hero__media-bar {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.hero__content {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-6);
+}
+
+.hero__eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.hero__title {
+  font-size: clamp(1.85rem, 3vw, 2.5rem);
+  font-weight: 800;
+  color: var(--ink-primary);
+}
+
+.hero__tagline {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--accent-vermilion);
+  margin-top: -6px;
+}
+
+.hero__desc {
+  font-size: 0.95rem;
+  color: var(--ink-secondary);
+  line-height: 1.65;
+}
+
+.hero__telemetry {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border: var(--border-ink);
+  border-radius: var(--radius-sm);
+  background: var(--surface-recess);
+}
+
+.hero__stat dt {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  letter-spacing: 0.04em;
+}
+
+.hero__stat dd {
+  margin: 4px 0 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--ink-primary);
+}
+
+.hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding-top: var(--space-1);
+}
+
+.hero__play-btn {
+  flex: 1 1 200px;
+  font-size: 1rem;
+  padding: 12px 22px;
+}
+
+@media (max-width: 960px) {
+  .hero__cabinet {
+    grid-template-columns: 1fr;
+  }
+
+  .hero__media {
+    border-right: none;
+    border-bottom: var(--border-ink);
+    min-height: 220px;
+  }
+
+  .hero__content {
+    padding: var(--space-5);
+  }
+}
+
+@media (max-width: 520px) {
+  .hero__content {
+    padding: var(--space-4);
+  }
+
+  .hero__telemetry {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .hero__stat:last-child {
+    grid-column: 1 / -1;
+  }
+}

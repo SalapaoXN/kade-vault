@@ -1,0 +1,74 @@
+/* ==========================================================================
+   KADE — Retro Modern Arcade Design Tokens
+   Tactile cabinet paper surfaces, crisp ink frames, mechanical offset shadows
+   ========================================================================== */
+
+:root {
+  /* Surfaces (Sunlit Cabinet Paper & Warm Ivory) */
+  --surface-canvas: hsl(42, 41%, 94%);       /* #F6F2E9 */
+  --surface-card: hsl(40, 100%, 99%);        /* #FFFDF9 */
+  --surface-recess: hsl(40, 32%, 88%);       /* #EAE3D5 */
+  --surface-recess-deep: hsl(39, 25%, 81%);  /* #DAD1C1 */
+  --surface-stage: hsl(225, 10%, 9%);        /* #15161A — high-contrast game viewport */
+  --surface-stage-bar: hsl(225, 12%, 14%);   /* #1F2128 */
+
+  /* Ink & Structural Strokes */
+  --ink-primary: hsl(0, 0%, 9%);             /* #161616 */
+  --ink-secondary: hsl(30, 6%, 32%);         /* #56514C */
+  --ink-muted: hsl(30, 5%, 44%);             /* #75706B */
+  --ink-on-dark: hsl(42, 41%, 95%);          /* #F7F4ED */
+  --ink-on-dark-muted: hsl(40, 12%, 70%);    /* #B9B4AA */
+
+  /* Curated Retro Arcade Primary Accents */
+  --accent-vermilion: hsl(9, 79%, 54%);      /* #E6482E — Primary Play CTA */
+  --accent-vermilion-hover: hsl(9, 82%, 48%);
+  --accent-cobalt: hsl(223, 72%, 48%);       /* #2255D4 — Secondary / Engine Tags */
+  --accent-marigold: hsl(45, 96%, 48%);      /* #F2B705 — Medals / High Score / Fav */
+  --accent-emerald: hsl(155, 76%, 34%);      /* #159A63 — Ready / Touch / Online */
+
+  /* Borders & Tactile Hard Offset Shadows */
+  --border-width: 2px;
+  --border-ink: 2px solid var(--ink-primary);
+  --border-ink-subtle: 1.5px solid hsla(0, 0%, 9%, 0.16);
+  --shadow-hard-xs: 2px 2px 0 var(--ink-primary);
+  --shadow-hard-sm: 3px 3px 0 var(--ink-primary);
+  --shadow-hard-md: 5px 5px 0 var(--ink-primary);
+  --shadow-hard-lg: 7px 7px 0 var(--ink-primary);
+
+  /* Radii (Crisp geometric corners) */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* Typography */
+  --font-display: 'Space Grotesk', 'Kanit', system-ui, sans-serif;
+  --font-body: 'Plus Jakarta Sans', 'Noto Sans Thai', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Spacing Scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Motion */
+  --ease-snappy: cubic-bezier(0.2, 0.9, 0.25, 1);
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+
+  /* Layout */
+  --container-max: 1280px;
+  --topbar-height: 68px;
+  --z-base: 1;
+  --z-sticky: 20;
+  --z-drawer: 40;
+  --z-modal: 60;
+  --z-toast: 80;
+}
