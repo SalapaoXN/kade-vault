@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Layers, Globe, Cpu, Sparkles, Clock, Heart, LayoutGrid } from 'lucide-react';
+import { Layers, Globe, Cpu, Sparkles, Clock, Heart, LayoutGrid, User } from 'lucide-react';
 import { TopBar } from './components/TopBar';
 import { FeaturedHero } from './components/FeaturedHero';
 import { CartridgeCard } from './components/CartridgeCard';
@@ -380,6 +380,69 @@ export function App() {
           <span className="mono-num">SDK v1.0 · LocalStorage + Backup Ready</span>
         </div>
       </footer>
+
+      <nav className="mobile-dock" aria-label="แถบนำทางหลัก">
+        <button
+          id="dock-tab-all"
+          type="button"
+          className={`mobile-dock__btn ${activeTab === 'all' && !showProfile ? 'is-active' : ''}`}
+          onClick={() => {
+            setShowProfile(false);
+            setActiveTab('all');
+            setQuery('');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          aria-current={activeTab === 'all' && !showProfile ? 'page' : undefined}
+        >
+          <LayoutGrid size={19} aria-hidden="true" />
+          <span>ทั้งหมด</span>
+        </button>
+
+        <button
+          id="dock-tab-favorites"
+          type="button"
+          className={`mobile-dock__btn ${activeTab === 'favorites' && !showProfile ? 'is-active' : ''}`}
+          onClick={() => {
+            setShowProfile(false);
+            setActiveTab('favorites');
+            document.getElementById('library-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+          aria-current={activeTab === 'favorites' && !showProfile ? 'page' : undefined}
+        >
+          <Heart size={19} aria-hidden="true" />
+          <span>โปรด</span>
+          {profile.favorites.length > 0 && (
+            <span className="mobile-dock__badge">{profile.favorites.length}</span>
+          )}
+        </button>
+
+        <button
+          id="dock-tab-recent"
+          type="button"
+          className={`mobile-dock__btn ${activeTab === 'recent' && !showProfile ? 'is-active' : ''}`}
+          onClick={() => {
+            setShowProfile(false);
+            setActiveTab('recent');
+            document.getElementById('library-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+          aria-current={activeTab === 'recent' && !showProfile ? 'page' : undefined}
+        >
+          <Clock size={19} aria-hidden="true" />
+          <span>ล่าสุด</span>
+        </button>
+
+        <button
+          id="dock-tab-profile"
+          type="button"
+          className={`mobile-dock__btn ${showProfile ? 'is-active' : ''}`}
+          onClick={() => setShowProfile(true)}
+          aria-expanded={showProfile}
+        >
+          <User size={19} aria-hidden="true" />
+          <span>โปรไฟล์</span>
+          {totalBadges > 0 && <span className="mobile-dock__badge">{totalBadges}</span>}
+        </button>
+      </nav>
 
       {showProfile && (
         <ProfileModal

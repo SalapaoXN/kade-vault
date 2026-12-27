@@ -1281,3 +1281,105 @@ kbd {
     width: 36vw;
   }
 }
+
+/* iPhone portrait & compact touch screens: prevent joystick/button overlap and respect safe areas */
+@media (max-width: 560px) {
+  .sh-player {
+    top: max(8px, env(safe-area-inset-top, 0px));
+    left: max(8px, env(safe-area-inset-left, 0px));
+    width: 184px;
+    gap: 6px;
+  }
+  .sh-wallet {
+    top: calc(70px + env(safe-area-inset-top, 0px));
+    left: max(8px, env(safe-area-inset-left, 0px));
+    gap: 4px;
+  }
+  .sh-menu {
+    top: max(8px, env(safe-area-inset-top, 0px));
+    right: max(8px, env(safe-area-inset-right, 0px));
+    gap: 4px;
+  }
+  .sh-mbtn {
+    min-height: 40px;
+    padding: 6px 9px;
+    font-size: 12px;
+  }
+  .sh-tracker {
+    top: calc(56px + env(safe-area-inset-top, 0px));
+    right: max(8px, env(safe-area-inset-right, 0px));
+    width: 162px;
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+  .sh-chat {
+    display: none;
+  }
+  .sh-stick {
+    left: max(18px, env(safe-area-inset-left, 0px));
+    bottom: calc(28px + var(--safe-b));
+    width: 102px;
+    height: 102px;
+  }
+  .sh-stick-knob {
+    width: 46px;
+    height: 46px;
+    margin: -23px;
+  }
+  .sh-actions {
+    width: 224px;
+    height: 248px;
+  }
+  .sh-tbtn--atk {
+    right: max(16px, env(safe-area-inset-right, 0px));
+    bottom: calc(24px + var(--safe-b));
+    width: 78px;
+    height: 78px;
+    font-size: 18px;
+  }
+  .sh-tbtn--dash {
+    right: calc(104px + env(safe-area-inset-right, 0px));
+    bottom: calc(22px + var(--safe-b));
+    width: 52px;
+    height: 52px;
+    font-size: 11px;
+  }
+  .sh-tbtn--skill {
+    width: 52px;
+    height: 52px;
+    border-radius: 12px;
+  }
+  .sh-tbtn--skill[data-skill='0'] {
+    right: calc(106px + env(safe-area-inset-right, 0px));
+    bottom: calc(86px + var(--safe-b));
+  }
+  .sh-tbtn--skill[data-skill='1'] {
+    right: calc(70px + env(safe-area-inset-right, 0px));
+    bottom: calc(136px + var(--safe-b));
+  }
+  .sh-tbtn--skill[data-skill='2'] {
+    right: max(14px, env(safe-area-inset-right, 0px));
+    bottom: calc(114px + var(--safe-b));
+  }
+  .sh-tbtn--potion {
+    right: calc(162px + env(safe-area-inset-right, 0px));
+    bottom: calc(28px + var(--safe-b));
+    width: 46px;
+    height: 46px;
+  }
+  .sh-tbtn--interact {
+    right: calc(16px + env(safe-area-inset-right, 0px));
+    bottom: calc(182px + var(--safe-b));
+    height: 44px;
+    padding: 0 14px;
+    font-size: 14px;
+  }
+  .sh-class-grid {
+    grid-template-columns: 1fr;
+  }
+  .sh-forge {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+  }
+}

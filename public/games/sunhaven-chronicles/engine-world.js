@@ -98,6 +98,7 @@
     e.hp -= dmg;
     e.flash = 0.1;
     e.aggro = true;
+    if (!opts.noReward) e.hitByPlayer = true;
     floater(e.x, e.y - (e.kind === 'boss' ? e.r * 2 + 8 : 18), String(dmg), crit ? '#FFD23F' : opts.color || '#FFFFFF', crit);
     if (crit) {
       A.play('crit');
@@ -110,7 +111,7 @@
     if (opts.slow) e.slow = Math.max(e.slow, opts.slow);
     if (opts.stun && e.kind !== 'boss') e.stun = Math.max(e.stun, opts.stun);
     particles(e.x, e.y - 6, crit ? '#FFD23F' : '#FFFFFF', crit ? 7 : 3, 70, 0.25, 2);
-    if (e.hp <= 0) killEnemy(e, !opts.noReward);
+    if (e.hp <= 0) killEnemy(e, !opts.noReward || !!e.hitByPlayer);
     return dmg;
   }
 
@@ -689,7 +690,7 @@
     var def = D.BOSSES[z.boss];
     var a = G.map.arena;
     var b = {
-      kind: 'boss', id: def.id, def: def, x: a.x, y: a.y - 12, r: def.radius, hp: def.hp, maxHp: def.hp, atk: def.atk * (z.mult > 1 ? 1 : 1), speed: def.speed,
+      kind: 'boss', id: def.id, def: def, x: a.x, y: a.y - 12, r: def.radius, hp: def.hp, maxHp: def.hp, atk: def.atk, speed: def.speed,
       scale: def.scale, sprite: 'mon:' + def.sprite + (def.tint ? ':' + def.tint : def.id === 'mossking' ? ':kingslime' : ''),
       t: 1.6, flash: 0, face: 1, stun: 0, slow: 0, contactCd: 0, phase2: false, hop: 0, hidden: false, charging: null, bob: 0, spawnT: 0.8, lastPat: '',
     };
@@ -712,6 +713,23 @@
     switch (name) {
       case 'jumpSlam':
         var tx = p.x, ty = p.y;
+        if (H.blocked(tx, ty, b.r)) {
+          var anchor = G.map.arena || { x: b.x, y: b.y };
+          for (i = 1; i <= 16; i++) {
+            var frac = i / 16;
+            var cx = p.x + (anchor.x - p.x) * frac;
+            var cy = p.y + (anchor.y - p.y) * frac;
+            if (!H.blocked(cx, cy, b.r)) {
+              tx = cx;
+              ty = cy;
+              break;
+            }
+          }
+          if (H.blocked(tx, ty, b.r)) {
+            tx = b.x;
+            ty = b.y;
+          }
+        }
         G.hazards.push({ kind: 'circle', x: tx, y: ty, r: 42, delay: 0.95, dmg: b.atk * 1.5, color: b.def.color });
         b.jump = { sx: b.x, sy: b.y, tx: tx, ty: ty, t: 0, dur: 0.95 };
         schedule(0.95, function () {
@@ -771,7 +789,7 @@
             var ta = Math.random() * Math.PI * 2;
             var nx = p.x + Math.cos(ta) * 75;
             var ny = p.y + Math.sin(ta) * 60;
-            if (!H.blocked(nx, ny, b.r * 0.6)) {
+            if (!H.blocked(nx, ny, b.r)) {
               b.x = nx;
               b.y = ny;
               break;
@@ -947,7 +965,7 @@
           if (e.dead || e.hidden || pr.hit.indexOf(e) >= 0) continue;
           var ey = e.y - (e.kind === 'boss' ? e.r : 6);
           if (Math.hypot(e.x - pr.x, ey - pr.y) <= e.r + pr.r + (e.kind === 'boss' ? 4 : 0)) {
-            damageEnemy(e, pr.dmg, { kb: pr.kind === 'bolt' ? 5 : 3, kbAng: Math.atan2(pr.vy, pr.vx), noCrit: pr.noCrit, color: pr.kind === 'light' ? '#FFF6A8' : null });
+            damageEnemy(e, pr.dmg, { kb: pr.kind === 'bolt' ? 5 : 3, kbAng: Math.atan2(pr.vy, pr.vx), noCrit: pr.noCrit, noReward: pr.noReward, color: pr.kind === 'light' ? '#FFF6A8' : null });
             pr.hit.push(e);
             if (pr.kind === 'bolt') {
               particles(pr.x, pr.y, '#9ED8F5', 6, 60, 0.3, 2);
@@ -1000,13 +1018,18 @@
   // ---------- drops ----------
   function updateDrops(dt) {
     var p = G.player;
+    var damp = Math.pow(0.88, dt * 60);
     for (var i = G.drops.length - 1; i >= 0; i--) {
       var d = G.drops[i];
       d.t += dt;
-      d.x += d.vx * dt;
-      d.y += d.vy * dt;
-      d.vx *= 0.88;
-      d.vy *= 0.88;
+      var nx = d.x + d.vx * dt;
+      var ny = d.y + d.vy * dt;
+      if (!H.solidAt(nx, d.y)) d.x = nx;
+      else d.vx = -d.vx * 0.4;
+      if (!H.solidAt(d.x, ny)) d.y = ny;
+      else d.vy = -d.vy * 0.4;
+      d.vx *= damp;
+      d.vy *= damp;
       var dd = Math.hypot(p.x - d.x, p.y - 4 - d.y);
       if (d.t > 0.35 && dd < 56) {
         var a = Math.atan2(p.y - 4 - d.y, p.x - d.x);
@@ -1154,6 +1177,7 @@
     var s = G.save;
     if (s.level >= D.MAX_LEVEL) return;
     s.exp += n;
+    var prevLv = s.level;
     var leveled = false;
     while (s.level < D.MAX_LEVEL && s.exp >= D.expToNext(s.level)) {
       s.exp -= D.expToNext(s.level);
@@ -1165,10 +1189,12 @@
       H.refreshDerived();
       G.player.hp = G.d.maxHp;
       G.player.mp = G.d.maxMp;
-      var unlockNote = '';
+      var unlockedNames = [];
       D.CLASSES[s.classId].skills.forEach(function (id) {
-        if (D.SKILLS[id].unlock === s.level) unlockNote = ' • ปลดล็อกสกิล ' + D.SKILLS[id].name + '!';
+        var u = D.SKILLS[id].unlock;
+        if (u > prevLv && u <= s.level) unlockedNames.push(D.SKILLS[id].name);
       });
+      var unlockNote = unlockedNames.length ? ' • ปลดล็อกสกิล ' + unlockedNames.join(', ') + '!' : '';
       H.toast('LEVEL UP! Lv.' + s.level, '+3 Stat Point • +1 Skill Point' + unlockNote, 'level');
       A.play('levelUp');
       particles(G.player.x, G.player.y - 8, '#FFD23F', 40, 120, 0.8, 3, -60);

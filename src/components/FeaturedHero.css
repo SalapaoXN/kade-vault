@@ -1,10 +1,10 @@
 .hero {
-  margin-top: var(--space-6);
+  margin-top: var(--space-5);
 }
 
 .hero__cabinet {
   display: grid;
-  grid-template-columns: 1.25fr 1fr;
+  grid-template-columns: 1.2fr 1fr;
   border: var(--border-ink);
   border-radius: var(--radius-lg);
   background: var(--surface-card);
@@ -16,7 +16,7 @@
   position: relative;
   background: var(--surface-stage);
   border-right: var(--border-ink);
-  min-height: 300px;
+  min-height: 280px;
 }
 
 .hero__cover {
@@ -30,9 +30,10 @@
   position: absolute;
   top: var(--space-3);
   left: var(--space-3);
+  right: var(--space-3);
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: 6px;
 }
 
 .hero__content {
@@ -40,103 +41,282 @@
   flex-direction: column;
   justify-content: space-between;
   gap: var(--space-4);
-  padding: var(--space-6);
+  padding: var(--space-5) var(--space-6);
+  min-width: 0;
+}
+
+.hero__head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .hero__eyebrow {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: 6px;
 }
 
 .hero__title {
-  font-size: clamp(1.85rem, 3vw, 2.5rem);
+  font-size: clamp(1.65rem, 2.7vw, 2.35rem);
   font-weight: 800;
   color: var(--ink-primary);
+  margin-top: 2px;
 }
 
 .hero__tagline {
   font-family: var(--font-display);
-  font-size: 1.05rem;
+  font-size: 1rem;
   font-weight: 600;
   color: var(--accent-vermilion);
-  margin-top: -6px;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.hero__desc-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
 }
 
 .hero__desc {
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   color: var(--ink-secondary);
-  line-height: 1.65;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.hero__desc-toggle {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 6px 2px;
+  margin: -2px 0;
+  border: none;
+  background: transparent;
+  color: var(--accent-cobalt);
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.hero__bottom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
 }
 
 .hero__telemetry {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2);
   margin: 0;
-  padding: var(--space-3);
+  padding: 10px 12px;
   border: var(--border-ink);
   border-radius: var(--radius-sm);
   background: var(--surface-recess);
 }
 
+.hero__stat {
+  min-width: 0;
+}
+
 .hero__stat dt {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   font-family: var(--font-mono);
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   font-weight: 700;
   color: var(--ink-muted);
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .hero__stat dd {
-  margin: 4px 0 0;
-  font-size: 1.15rem;
+  margin: 3px 0 0;
+  font-size: 1.1rem;
   font-weight: 800;
   color: var(--ink-primary);
+  white-space: nowrap;
 }
 
 .hero__actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  padding-top: var(--space-1);
+  align-items: stretch;
+  gap: 10px;
 }
 
 .hero__play-btn {
-  flex: 1 1 200px;
-  font-size: 1rem;
-  padding: 12px 22px;
+  flex: 1 1 auto;
+  min-height: 48px;
+  font-size: 0.98rem;
+  padding: 11px 18px;
 }
 
-@media (max-width: 960px) {
+.hero__fav-btn {
+  flex: 0 0 auto;
+  min-height: 48px;
+  padding: 10px 14px;
+}
+
+/* iPad Landscape (961px–1180px): keep split tight so Library peeks above the 768px fold */
+@media (max-width: 1180px) and (min-width: 901px) {
+  .hero__cabinet {
+    grid-template-columns: 1.12fr 1fr;
+  }
+
+  .hero__content {
+    padding: 18px 20px;
+    gap: var(--space-3);
+  }
+
+  .hero__title {
+    font-size: 1.75rem;
+  }
+
+  .hero__desc {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 0.88rem;
+    line-height: 1.5;
+  }
+
+  .hero__fav-label {
+    display: none;
+  }
+
+  .hero__fav-btn {
+    min-width: 48px;
+    padding: 0 12px;
+  }
+}
+
+/* iPad Portrait (<= 900px) */
+@media (max-width: 900px) {
   .hero__cabinet {
     grid-template-columns: 1fr;
+    box-shadow: var(--shadow-hard-md);
   }
 
   .hero__media {
     border-right: none;
     border-bottom: var(--border-ink);
-    min-height: 220px;
+    min-height: 0;
+    max-height: 300px;
+    overflow: hidden;
   }
 
   .hero__content {
     padding: var(--space-5);
+    gap: var(--space-4);
+  }
+
+  .hero__play-btn {
+    flex: 0 1 300px;
   }
 }
 
-@media (max-width: 520px) {
+/* iPhone (<= 640px): compact above-the-fold layout with 3-col telemetry & 1-row CTAs */
+@media (max-width: 640px) {
+  .hero {
+    margin-top: var(--space-3);
+  }
+
+  .hero__cabinet {
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-hard-sm);
+  }
+
+  .hero__media {
+    max-height: 215px;
+  }
+
+  .hero__media-bar {
+    top: 10px;
+    left: 10px;
+    right: 10px;
+  }
+
+  .hero__media-bar .kade-tag {
+    font-size: 0.66rem;
+    padding: 3px 7px;
+  }
+
   .hero__content {
-    padding: var(--space-4);
+    padding: 14px 15px 16px;
+    gap: 12px;
+  }
+
+  .hero__head {
+    gap: 6px;
+  }
+
+  .hero__title {
+    font-size: clamp(1.38rem, 6.2vw, 1.7rem);
+  }
+
+  .hero__tagline {
+    font-size: 0.9rem;
+    line-height: 1.38;
+  }
+
+  .hero__desc {
+    font-size: 0.85rem;
+    line-height: 1.5;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .hero__desc.is-expanded {
+    display: block;
+    -webkit-line-clamp: unset;
+  }
+
+  .hero__desc-toggle {
+    display: inline-flex;
   }
 
   .hero__telemetry {
-    grid-template-columns: 1fr 1fr;
+    padding: 8px 10px;
+    gap: 6px;
   }
 
-  .hero__stat:last-child {
-    grid-column: 1 / -1;
+  .hero__stat dt {
+    font-size: 0.6rem;
+    gap: 3px;
+  }
+
+  .hero__stat dd {
+    font-size: 0.98rem;
+  }
+
+  .hero__actions {
+    gap: 8px;
+  }
+
+  .hero__play-btn {
+    flex: 1 1 auto;
+    min-height: 48px;
+    font-size: 0.95rem;
+    padding: 10px 14px;
+  }
+
+  .hero__fav-label {
+    display: none;
+  }
+
+  .hero__fav-btn {
+    min-width: 48px;
+    min-height: 48px;
+    padding: 0;
   }
 }

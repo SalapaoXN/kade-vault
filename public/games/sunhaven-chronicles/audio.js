@@ -3,6 +3,7 @@
   'use strict';
   var ctx = null;
   var master = null;
+  var noiseBuffer = null;
   var muted = false;
   var last = {};
 
@@ -14,6 +15,10 @@
     master = ctx.createGain();
     master.gain.value = muted ? 0 : 0.32;
     master.connect(ctx.destination);
+    var len = Math.floor(ctx.sampleRate * 1.0);
+    noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
+    var d = noiseBuffer.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     return ctx;
   }
 
@@ -46,23 +51,22 @@
 
   function noise(dur, vol, hp, delay) {
     var c = ensure();
-    if (!c || muted) return;
+    if (!c || muted || !noiseBuffer) return;
     var t = c.currentTime + (delay || 0);
-    var len = Math.floor(c.sampleRate * dur);
-    var buf = c.createBuffer(1, len, c.sampleRate);
-    var d = buf.getChannelData(0);
-    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
     var src = c.createBufferSource();
-    src.buffer = buf;
+    src.buffer = noiseBuffer;
+    src.loop = dur > 1.0;
     var f = c.createBiquadFilter();
     f.type = 'highpass';
     f.frequency.value = hp || 800;
     var g = c.createGain();
-    g.gain.value = vol;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.linearRampToValueAtTime(0.0001, t + dur);
     src.connect(f);
     f.connect(g);
     g.connect(master);
     src.start(t);
+    src.stop(t + dur + 0.02);
   }
 
   var SFX = {

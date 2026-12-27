@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Download, Upload, Trophy, Award, Gamepad2, X } from 'lucide-react';
 import type { GameCatalogEntry, PortalProfile } from '../types/game';
 import './ProfileModal.css';
@@ -20,6 +20,14 @@ export function ProfileModal({
 }: ProfileModalProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const totalPlays = Object.values(profile.games).reduce((acc, g) => acc + g.playCount, 0);
   const totalMedals = Object.values(profile.games).reduce(
@@ -69,6 +77,7 @@ export function ProfileModal({
       }}
     >
       <div className="modal-card">
+        <div className="modal-sheet-grabber" aria-hidden="true" />
         <div className="modal-card__head">
           <div>
             <span className="kade-tag kade-tag--marigold">LOCAL PROFILE</span>
@@ -77,16 +86,16 @@ export function ProfileModal({
           <button
             id="btn-close-profile"
             type="button"
-            className="kade-btn kade-btn--sm kade-btn--icon kade-btn--ghost"
+            className="kade-btn kade-btn--icon kade-btn--ghost"
             onClick={onClose}
             aria-label="ปิดหน้าต่างโปรไฟล์"
           >
-            <X size={16} />
+            <X size={18} />
           </button>
         </div>
 
         <p className="modal-card__note">
-          ข้อมูลคะแนนสูงสุด รายการโปรด เหรียญรางวัล และเซฟเกมถูกเก็บไว้ในเบราว์เซอร์เครื่องนี้ (LocalStorage) คุณสามารถส่งออกเป็นไฟล์ <code>.json</code> เพื่อย้ายไปเล่นต่อบน iPad หรือคอมพิวเตอร์เครื่องอื่นได้ทันที
+          ข้อมูลคะแนนสูงสุด รายการโปรด เหรียญรางวัล และเซฟเกมถูกเก็บไว้ในเบราว์เซอร์เครื่องนี้ (LocalStorage) คุณสามารถส่งออกเป็นไฟล์ <code>.json</code> เพื่อย้ายไปเล่นต่อบน iPhone, iPad หรือคอมพิวเตอร์เครื่องอื่นได้ทันที
         </p>
 
         <dl className="modal-stats">

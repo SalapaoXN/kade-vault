@@ -6,11 +6,13 @@
 :root {
   /* Surfaces (Sunlit Cabinet Paper & Warm Ivory) */
   --surface-canvas: hsl(42, 41%, 94%);       /* #F6F2E9 */
+  --surface-canvas-frosted: hsla(42, 41%, 94%, 0.9);
   --surface-card: hsl(40, 100%, 99%);        /* #FFFDF9 */
   --surface-recess: hsl(40, 32%, 88%);       /* #EAE3D5 */
   --surface-recess-deep: hsl(39, 25%, 81%);  /* #DAD1C1 */
   --surface-stage: hsl(225, 10%, 9%);        /* #15161A — high-contrast game viewport */
   --surface-stage-bar: hsl(225, 12%, 14%);   /* #1F2128 */
+  --surface-stage-bar-frosted: hsla(225, 12%, 14%, 0.94);
 
   /* Ink & Structural Strokes */
   --ink-primary: hsl(0, 0%, 9%);             /* #161616 */
@@ -36,10 +38,11 @@
   --shadow-hard-lg: 7px 7px 0 var(--ink-primary);
 
   /* Radii (Crisp geometric corners) */
-  --radius-xs: 4px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
+  --radius-xs: 5px;
+  --radius-sm: 9px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-sheet: 22px;
   --radius-pill: 999px;
 
   /* Typography */
@@ -61,14 +64,23 @@
   /* Motion */
   --ease-snappy: cubic-bezier(0.2, 0.9, 0.25, 1);
   --dur-fast: 120ms;
-  --dur-base: 200ms;
+  --dur-base: 220ms;
+
+  /* Safe Areas & Touch Ergonomics (Apple HIG) */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --touch-min: 44px;
+  --bottom-nav-height: 64px;
 
   /* Layout */
   --container-max: 1280px;
   --topbar-height: 68px;
   --z-base: 1;
   --z-sticky: 20;
-  --z-drawer: 40;
+  --z-dock: 30;
+  --z-drawer: 45;
   --z-modal: 60;
   --z-toast: 80;
 }

@@ -38,45 +38,53 @@ export function CartridgeCard({
             loading="lazy"
           />
           <span className="cartridge__play-pill" aria-hidden="true">
-            <Play size={16} fill="currentColor" />
+            <Play size={15} fill="currentColor" />
             PLAY
           </span>
-        </button>
-
-        <button
-          id={`btn-card-fav-${game.slug}`}
-          type="button"
-          className={`cartridge__fav-btn ${isFavorite ? 'is-active' : ''}`}
-          onClick={() => onToggleFavorite(game.slug)}
-          aria-label={isFavorite ? `เอา ${game.title} ออกจากรายการโปรด` : `เพิ่ม ${game.title} ในรายการโปรด`}
-          aria-pressed={isFavorite}
-        >
-          <Heart size={16} fill={isFavorite ? 'currentColor' : 'none'} />
         </button>
       </div>
 
       <div className="cartridge__body">
-        <div className="cartridge__meta">
-          {game.genres.slice(0, 2).map((genre) => (
-            <span key={genre} className="kade-tag">
-              {genre}
-            </span>
-          ))}
-          {game.networkCapability !== 'offline' && (
-            <span className="kade-tag kade-tag--cobalt">
-              <Globe size={11} aria-hidden="true" />
-              {game.networkCapability === 'seed-challenge' ? 'SEED' : 'ONLINE'}
-            </span>
-          )}
+        <div className="cartridge__top-row">
+          <div className="cartridge__meta">
+            {game.genres.slice(0, 2).map((genre) => (
+              <span key={genre} className="kade-tag">
+                {genre}
+              </span>
+            ))}
+            {game.networkCapability !== 'offline' && (
+              <span className="kade-tag kade-tag--cobalt">
+                <Globe size={11} aria-hidden="true" />
+                {game.networkCapability === 'seed-challenge' ? 'SEED' : 'ONLINE'}
+              </span>
+            )}
+          </div>
+
+          <button
+            id={`btn-card-fav-${game.slug}`}
+            type="button"
+            className={`cartridge__fav-btn ${isFavorite ? 'is-active' : ''}`}
+            onClick={() => onToggleFavorite(game.slug)}
+            aria-label={isFavorite ? `เอา ${game.title} ออกจากรายการโปรด` : `เพิ่ม ${game.title} ในรายการโปรด`}
+            aria-pressed={isFavorite}
+          >
+            <Heart size={18} fill={isFavorite ? 'currentColor' : 'none'} />
+          </button>
         </div>
 
-        <h3 className="cartridge__title">{game.title}</h3>
+        <button
+          type="button"
+          className="cartridge__title-btn"
+          onClick={() => onPlay(game.slug)}
+        >
+          <h3 className="cartridge__title">{game.title}</h3>
+        </button>
         <p className="cartridge__tagline">{game.tagline}</p>
 
         <div className="cartridge__footer">
           <div className="cartridge__signals">
             {game.touchOptimized && (
-              <span className="cartridge__signal" title="รองรับทัชสกรีน iPad">
+              <span className="cartridge__signal" title="รองรับทัชสกรีน iPhone & iPad">
                 <Smartphone size={14} aria-hidden="true" />
                 Touch
               </span>
