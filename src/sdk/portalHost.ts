@@ -90,6 +90,11 @@ export function attachPortalHostBridge(
 export function detectPrimaryInputMode(): 'touch' | 'desktop' {
   if (typeof window === 'undefined') return 'desktop';
   const coarse = window.matchMedia?.('(pointer: coarse)').matches;
+  const noHover = window.matchMedia?.('(hover: none)').matches;
   const hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-  return coarse || hasTouch ? 'touch' : 'desktop';
+  const isIPadOS =
+    typeof navigator !== 'undefined' &&
+    navigator.platform === 'MacIntel' &&
+    navigator.maxTouchPoints > 1;
+  return coarse || noHover || hasTouch || isIPadOS ? 'touch' : 'desktop';
 }

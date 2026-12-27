@@ -80,9 +80,11 @@ export function GameTheater({
   const [copiedRoom, setCopiedRoom] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [liveScore, setLiveScore] = useState<number | null>(null);
-  const [controlTab, setControlTab] = useState<'touch' | 'desktop'>(() =>
-    detectPrimaryInputMode()
-  );
+  const [controlTab, setControlTab] = useState<'touch' | 'desktop'>(() => {
+    if (detectPrimaryInputMode() === 'touch') return 'touch';
+    if (typeof window !== 'undefined' && window.innerWidth <= 1024) return 'touch';
+    return 'desktop';
+  });
 
   // Sync mute state into the active game iframe whenever global mute changes
   useEffect(() => {
@@ -149,7 +151,7 @@ export function GameTheater({
     };
   }, [game.slug, reloadNonce, onScoreSubmit, onSaveState, onAchievementUnlock]);
 
-  // Auto-pause when switching tabs/apps on iPad or desktop
+  // Auto-pause when switching tabs/apps on iPad, iPhone, or desktop
   useEffect(() => {
     const onVisibilityChange = () => {
       if (document.hidden && isReady && !paused) {
@@ -163,6 +165,16 @@ export function GameTheater({
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => document.removeEventListener('visibilitychange', onVisibilityChange);
   }, [isReady, paused]);
+
+  // Close drawer on Escape
+  useEffect(() => {
+    if (!showInfo) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowInfo(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showInfo]);
 
   // Track Fullscreen API state
   useEffect(() => {
@@ -236,19 +248,20 @@ export function GameTheater({
           <button
             id="btn-theater-back"
             type="button"
-            className="kade-btn kade-btn--dark kade-btn--sm"
+            className="kade-btn kade-btn--dark kade-btn--sm theater__back-btn"
             onClick={onExit}
+            aria-label="กลับคลังเกม"
           >
-            <ArrowLeft size={16} aria-hidden="true" />
-            <span>คลังเกม</span>
+            <ArrowLeft size={17} aria-hidden="true" />
+            <span className="theater__back-label">คลังเกม</span>
           </button>
 
           <div className="theater__title-group">
             <h1 className="theater__title">{game.title}</h1>
             <div className="theater__scores mono-num">
               <span className="theater__best" title="คะแนนสูงสุด">
-                <Trophy size={13} aria-hidden="true" />
-                BEST {progress.highScore.toLocaleString()}
+                <Trophy size={12} aria-hidden="true" />
+                <span>BEST {progress.highScore.toLocaleString()}</span>
               </span>
               {liveScore !== null && (
                 <span className="theater__live">RUN {liveScore.toLocaleString()}</span>
@@ -264,23 +277,25 @@ export function GameTheater({
           <button
             id="btn-theater-pause"
             type="button"
-            className="kade-btn kade-btn--dark kade-btn--sm"
+            className="kade-btn kade-btn--dark kade-btn--sm theater__ctrl-btn"
             onClick={handleTogglePause}
             disabled={!isReady}
             aria-pressed={paused}
+            aria-label={paused ? 'เล่นต่อ' : 'พักเกม'}
           >
-            {paused ? <Play size={15} fill="currentColor" /> : <Pause size={15} />}
+            {paused ? <Play size={16} fill="currentColor" /> : <Pause size={16} />}
             <span className="theater__ctrl-label">{paused ? 'เล่นต่อ' : 'พักเกม'}</span>
           </button>
 
           <button
             id="btn-theater-restart"
             type="button"
-            className="kade-btn kade-btn--dark kade-btn--sm"
+            className="kade-btn kade-btn--dark kade-btn--sm theater__ctrl-btn"
             onClick={handleRestart}
             title="เริ่มรอบใหม่"
+            aria-label="เริ่มรอบใหม่"
           >
-            <RotateCcw size={15} />
+            <RotateCcw size={16} />
             <span className="theater__ctrl-label">เริ่มใหม่</span>
           </button>
 
@@ -292,18 +307,19 @@ export function GameTheater({
             aria-label={muted ? 'เปิดเสียง' : 'ปิดเสียง'}
             aria-pressed={muted}
           >
-            {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+            {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
           </button>
 
           {game.networkCapability !== 'offline' && (
             <button
               id="btn-theater-share"
               type="button"
-              className="kade-btn kade-btn--dark kade-btn--sm"
+              className="kade-btn kade-btn--dark kade-btn--sm theater__ctrl-btn theater__share-bar-btn"
               onClick={handleCopyRoomLink}
               title="คัดลอกลิงก์ชวนเพื่อนเล่น Seed/ห้องเดียวกัน"
+              aria-label="ชวนเพื่อนเล่นห้องเดียวกัน"
             >
-              {copiedRoom ? <Check size={15} /> : <Share2 size={15} />}
+              {copiedRoom ? <Check size={16} /> : <Share2 size={16} />}
               <span className="theater__ctrl-label">{copiedRoom ? 'คัดลอกแล้ว' : 'ชวนเพื่อน'}</span>
             </button>
           )}
@@ -311,21 +327,22 @@ export function GameTheater({
           <button
             id="btn-theater-fullscreen"
             type="button"
-            className="kade-btn kade-btn--dark kade-btn--sm kade-btn--icon"
+            className="kade-btn kade-btn--dark kade-btn--sm kade-btn--icon theater__fs-btn"
             onClick={handleToggleFullscreen}
             aria-label={isFullscreen ? 'ออกจากเต็มจอ' : 'เต็มจอ'}
           >
-            {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            {isFullscreen ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
           </button>
 
           <button
             id="btn-theater-info"
             type="button"
-            className={`kade-btn kade-btn--sm ${showInfo ? 'kade-btn--marigold' : 'kade-btn--dark'}`}
+            className={`kade-btn kade-btn--sm theater__ctrl-btn ${showInfo ? 'kade-btn--marigold' : 'kade-btn--dark'}`}
             onClick={() => setShowInfo((v) => !v)}
             aria-expanded={showInfo}
+            aria-label="คู่มือเกมและเหรียญรางวัล"
           >
-            <Info size={15} />
+            <Info size={16} />
             <span className="theater__ctrl-label">ข้อมูล</span>
           </button>
         </div>
@@ -404,91 +421,112 @@ export function GameTheater({
         </div>
 
         {showInfo && (
-          <aside className="theater__drawer" aria-label="รายละเอียดเกมและวิธีบังคับ">
-            <div className="theater__drawer-head">
-              <h2>คู่มือ &amp; เหรียญรางวัล</h2>
-              <button
-                id="btn-close-drawer"
-                type="button"
-                className="kade-btn kade-btn--sm kade-btn--icon kade-btn--ghost"
-                onClick={() => setShowInfo(false)}
-                aria-label="ปิดแถบข้อมูล"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <p className="theater__drawer-desc">{game.description}</p>
-
-            <div className="theater__section">
-              <div className="theater__tabs" role="tablist">
+          <>
+            <div
+              className="theater__drawer-backdrop"
+              aria-hidden="true"
+              onClick={() => setShowInfo(false)}
+            />
+            <aside className="theater__drawer" aria-label="รายละเอียดเกมและวิธีบังคับ">
+              <div className="theater__sheet-grabber" aria-hidden="true" />
+              <div className="theater__drawer-head">
+                <h2>คู่มือ &amp; เหรียญรางวัล</h2>
                 <button
+                  id="btn-close-drawer"
                   type="button"
-                  role="tab"
-                  aria-selected={controlTab === 'touch'}
-                  className={`theater__tab ${controlTab === 'touch' ? 'is-active' : ''}`}
-                  onClick={() => setControlTab('touch')}
+                  className="kade-btn kade-btn--icon kade-btn--ghost theater__drawer-close"
+                  onClick={() => setShowInfo(false)}
+                  aria-label="ปิดแถบข้อมูล"
                 >
-                  <Smartphone size={14} /> iPad / Touch
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={controlTab === 'desktop'}
-                  className={`theater__tab ${controlTab === 'desktop' ? 'is-active' : ''}`}
-                  onClick={() => setControlTab('desktop')}
-                >
-                  <Keyboard size={14} /> คอมพิวเตอร์
+                  <X size={18} />
                 </button>
               </div>
-              <ul className="theater__guide-list">
-                {(controlTab === 'touch' ? game.controlGuide.touch : game.controlGuide.desktop).map(
-                  (tip, idx) => (
-                    <li key={idx}>{tip}</li>
-                  )
-                )}
-              </ul>
-            </div>
 
-            <div className="theater__section">
-              <h3 className="theater__section-title">
-                <Award size={16} /> เหรียญความสำเร็จ ({progress.unlockedAchievements.length}/{game.achievements.length})
-              </h3>
-              <ul className="theater__medals">
-                {game.achievements.map((ach) => {
-                  const unlocked = progress.unlockedAchievements.includes(ach.id);
-                  return (
-                    <li key={ach.id} className={`theater__medal ${unlocked ? 'is-unlocked' : ''}`}>
-                      <span className="theater__medal-dot" aria-hidden="true">
-                        {unlocked ? '★' : '○'}
-                      </span>
-                      <div>
-                        <strong>{ach.title}</strong>
-                        <span>{ach.description}</span>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
+              <p className="theater__drawer-desc">{game.description}</p>
 
-            <div className="theater__section theater__danger">
-              <button
-                id="btn-reset-game-progress"
-                type="button"
-                className="kade-btn kade-btn--sm kade-btn--ghost"
-                onClick={() => {
-                  if (window.confirm(`ต้องการล้างคะแนนและเซฟของเกม ${game.title} ทั้งหมดหรือไม่?`)) {
-                    onClearProgress(game.slug);
-                    setReloadNonce((n) => n + 1);
-                  }
-                }}
-              >
-                <Trash2 size={15} />
-                ล้างเซฟเฉพาะเกมนี้
-              </button>
-            </div>
-          </aside>
+              {game.networkCapability !== 'offline' && (
+                <div className="theater__drawer-quick">
+                  <button
+                    type="button"
+                    className="kade-btn kade-btn--cobalt"
+                    onClick={handleCopyRoomLink}
+                  >
+                    {copiedRoom ? <Check size={16} /> : <Share2 size={16} />}
+                    <span>{copiedRoom ? 'คัดลอกลิงก์ชวนแล้ว' : 'ชวนเพื่อนเล่น Seed เดียวกัน'}</span>
+                  </button>
+                </div>
+              )}
+
+              <div className="theater__section">
+                <div className="theater__tabs" role="tablist">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={controlTab === 'touch'}
+                    className={`theater__tab ${controlTab === 'touch' ? 'is-active' : ''}`}
+                    onClick={() => setControlTab('touch')}
+                  >
+                    <Smartphone size={15} /> iPhone / iPad
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={controlTab === 'desktop'}
+                    className={`theater__tab ${controlTab === 'desktop' ? 'is-active' : ''}`}
+                    onClick={() => setControlTab('desktop')}
+                  >
+                    <Keyboard size={15} /> คอมพิวเตอร์
+                  </button>
+                </div>
+                <ul className="theater__guide-list">
+                  {(controlTab === 'touch' ? game.controlGuide.touch : game.controlGuide.desktop).map(
+                    (tip, idx) => (
+                      <li key={idx}>{tip}</li>
+                    )
+                  )}
+                </ul>
+              </div>
+
+              <div className="theater__section">
+                <h3 className="theater__section-title">
+                  <Award size={16} /> เหรียญความสำเร็จ ({progress.unlockedAchievements.length}/{game.achievements.length})
+                </h3>
+                <ul className="theater__medals">
+                  {game.achievements.map((ach) => {
+                    const unlocked = progress.unlockedAchievements.includes(ach.id);
+                    return (
+                      <li key={ach.id} className={`theater__medal ${unlocked ? 'is-unlocked' : ''}`}>
+                        <span className="theater__medal-dot" aria-hidden="true">
+                          {unlocked ? '★' : '○'}
+                        </span>
+                        <div>
+                          <strong>{ach.title}</strong>
+                          <span>{ach.description}</span>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+
+              <div className="theater__section theater__danger">
+                <button
+                  id="btn-reset-game-progress"
+                  type="button"
+                  className="kade-btn kade-btn--ghost"
+                  onClick={() => {
+                    if (window.confirm(`ต้องการล้างคะแนนและเซฟของเกม ${game.title} ทั้งหมดหรือไม่?`)) {
+                      onClearProgress(game.slug);
+                      setReloadNonce((n) => n + 1);
+                    }
+                  }}
+                >
+                  <Trash2 size={16} />
+                  ล้างเซฟเฉพาะเกมนี้
+                </button>
+              </div>
+            </aside>
+          </>
         )}
       </div>
     </section>

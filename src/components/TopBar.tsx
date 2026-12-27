@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { Search, Volume2, VolumeX, User, X } from 'lucide-react';
 import './TopBar.css';
 
@@ -20,8 +21,28 @@ export function TopBar({
   onGoHome,
   totalBadges,
 }: TopBarProps) {
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const isSearchVisible = mobileSearchOpen || query.length > 0;
+
+  useEffect(() => {
+    if (mobileSearchOpen) {
+      inputRef.current?.focus();
+    }
+  }, [mobileSearchOpen]);
+
+  const handleToggleMobileSearch = () => {
+    setMobileSearchOpen((prev) => {
+      const next = !prev;
+      if (!next && query) {
+        onQueryChange('');
+      }
+      return next;
+    });
+  };
+
   return (
-    <header className="topbar" role="banner">
+    <header className={`topbar ${isSearchVisible ? 'is-search-open' : ''}`} role="banner">
       <div className="kade-container topbar__inner">
         <button
           id="btn-logo-home"
@@ -42,12 +63,14 @@ export function TopBar({
         <label className="topbar__search" htmlFor="search-games-input">
           <Search size={18} className="topbar__search-icon" aria-hidden="true" />
           <input
+            ref={inputRef}
             id="search-games-input"
             type="search"
             value={query}
             onChange={(e) => onQueryChange(e.target.value)}
-            placeholder="ค้นหาเกม, แนวเกม, 2D / 3D, ออนไลน์..."
+            placeholder="ค้นหาเกม, แนวเกม, 2D / 3D..."
             autoComplete="off"
+            enterKeyHint="search"
           />
           {query && (
             <button
@@ -63,6 +86,17 @@ export function TopBar({
         </label>
 
         <div className="topbar__actions">
+          <button
+            id="btn-mobile-search"
+            type="button"
+            className={`kade-btn kade-btn--icon topbar__search-toggle ${isSearchVisible ? 'kade-btn--cobalt' : 'kade-btn--ghost'}`}
+            onClick={handleToggleMobileSearch}
+            aria-label={isSearchVisible ? 'ปิดช่องค้นหา' : 'ค้นหาเกม'}
+            aria-expanded={isSearchVisible}
+          >
+            {isSearchVisible ? <X size={19} /> : <Search size={19} />}
+          </button>
+
           <button
             id="btn-global-mute"
             type="button"
@@ -80,6 +114,7 @@ export function TopBar({
             type="button"
             className="kade-btn kade-btn--marigold topbar__profile-btn"
             onClick={onOpenProfile}
+            aria-label="เปิดโปรไฟล์และสถิติผู้เล่น"
           >
             <User size={18} aria-hidden="true" />
             <span className="topbar__profile-label">โปรไฟล์</span>

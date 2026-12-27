@@ -70,7 +70,7 @@ button {
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  min-height: 44px;
+  min-height: var(--touch-min);
   padding: 10px 18px;
   border: var(--border-ink);
   border-radius: var(--radius-sm);
@@ -87,11 +87,25 @@ button {
     background-color var(--dur-fast) ease;
   text-decoration: none;
   white-space: nowrap;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
-.kade-btn:hover:not(:disabled) {
-  transform: translate(-1px, -1px);
-  box-shadow: 4px 4px 0 var(--ink-primary);
+@media (hover: hover) and (pointer: fine) {
+  .kade-btn:hover:not(:disabled) {
+    transform: translate(-1px, -1px);
+    box-shadow: 4px 4px 0 var(--ink-primary);
+  }
+
+  .kade-btn--primary:hover:not(:disabled) {
+    background: var(--accent-vermilion-hover);
+  }
+
+  .kade-btn--dark:hover:not(:disabled) {
+    background: hsl(225, 12%, 20%);
+    border-color: hsla(40, 30%, 92%, 0.45);
+    box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.8);
+  }
 }
 
 .kade-btn:active:not(:disabled) {
@@ -110,10 +124,6 @@ button {
   color: #ffffff;
 }
 
-.kade-btn--primary:hover:not(:disabled) {
-  background: var(--accent-vermilion-hover);
-}
-
 .kade-btn--cobalt {
   background: var(--accent-cobalt);
   color: #ffffff;
@@ -130,15 +140,30 @@ button {
 }
 
 .kade-btn--icon {
-  min-width: 44px;
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
   padding: 0 10px;
 }
 
 .kade-btn--sm {
-  min-height: 36px;
-  padding: 6px 12px;
-  font-size: 0.85rem;
+  min-height: 40px;
+  padding: 7px 13px;
+  font-size: 0.86rem;
   box-shadow: var(--shadow-hard-xs);
+}
+
+/* Enforce 44x44 Apple HIG minimum touch targets on iPhone, iPad, and coarse pointers */
+@media (pointer: coarse), (max-width: 1024px) {
+  .kade-btn--sm {
+    min-height: var(--touch-min);
+    padding: 8px 13px;
+  }
+
+  .kade-btn--sm.kade-btn--icon {
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+    padding: 0;
+  }
 }
 
 .kade-btn--dark {
@@ -148,10 +173,9 @@ button {
   box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.7);
 }
 
-.kade-btn--dark:hover:not(:disabled) {
-  background: hsl(225, 12%, 20%);
-  border-color: hsla(40, 30%, 92%, 0.45);
-  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.8);
+.kade-btn--dark:active:not(:disabled) {
+  background: hsl(225, 12%, 22%);
+  box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.8);
 }
 
 /* Badges & Tags */
@@ -168,6 +192,7 @@ button {
   font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .kade-tag--emerald {
@@ -199,12 +224,14 @@ button {
   width: 100%;
   max-width: var(--container-max);
   margin: 0 auto;
-  padding: 0 var(--space-5);
+  padding-left: max(var(--space-5), var(--safe-left));
+  padding-right: max(var(--space-5), var(--safe-right));
 }
 
 @media (max-width: 640px) {
   .kade-container {
-    padding: 0 var(--space-4);
+    padding-left: max(var(--space-4), var(--safe-left));
+    padding-right: max(var(--space-4), var(--safe-right));
   }
 }
 
