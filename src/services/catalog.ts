@@ -7,7 +7,7 @@ export async function fetchGameCatalog(forceRefresh = false): Promise<GameCatalo
     return cachedCatalog;
   }
 
-  const res = await fetch('/games/catalog.json', {
+  const res = await fetch('./games/catalog.json', {
     headers: { Accept: 'application/json' },
   });
 

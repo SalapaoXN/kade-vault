@@ -60,12 +60,12 @@ for (const game of catalog.games) {
   }
   slugs.add(game.slug);
 
-  const entryFsPath = path.join(publicDir, game.entryUrl.replace(/^\//, ''));
+  const entryFsPath = path.join(publicDir, game.entryUrl.replace(/^\.?\//, ''));
   if (!fs.existsSync(entryFsPath)) {
     fail(`Entry file not found for "${game.slug}": ${entryFsPath}`);
   }
 
-  const coverFsPath = path.join(publicDir, game.coverImage.replace(/^\//, ''));
+  const coverFsPath = path.join(publicDir, game.coverImage.replace(/^\.?\//, ''));
   if (!fs.existsSync(coverFsPath)) {
     fail(`Cover image not found for "${game.slug}": ${coverFsPath}`);
   }
