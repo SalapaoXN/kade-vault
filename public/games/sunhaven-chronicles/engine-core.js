@@ -147,6 +147,7 @@
     banner: 0,
     ambientT: 0,
     hitstop: 0,
+    buffs: { atkElixir: 0 },
   };
 
   var view = { w: 0, h: 0, dpr: 1, zoom: 3, vw: 0, vh: 0 };
@@ -183,7 +184,34 @@
     if (!Array.isArray(s.hired)) s.hired = [];
     if (!Array.isArray(s.relics)) s.relics = [];
     if (s.activeRelic === undefined) s.activeRelic = null;
+    if (!s.equipment || typeof s.equipment !== 'object') {
+      s.equipment = { weapon: D.makeStarterWeapon(s.classId, s.forge || 0), armor: null, ring: null };
+    }
+    if (!s.equipment.weapon) {
+      s.equipment.weapon = D.makeStarterWeapon(s.classId, s.forge || 0);
+    }
+    if (s.equipment.armor === undefined) s.equipment.armor = null;
+    if (s.equipment.ring === undefined) s.equipment.ring = null;
+    s.equipment.weapon.forge = Math.max(0, Math.min(D.FORGE_MAX, s.equipment.weapon.forge || 0));
+    s.forge = s.equipment.weapon.forge;
+    if (!Array.isArray(s.inventory)) s.inventory = [];
+    if (s.inventory.length > D.INV_MAX) s.inventory.length = D.INV_MAX;
     return s;
+  }
+  function addItem(item) {
+    if (!G.save || !item) return false;
+    var inv = G.save.inventory;
+    if (item.kind === 'consumable' || item.kind === 'material') {
+      for (var i = 0; i < inv.length; i++) {
+        if (inv[i].kind === item.kind && inv[i].id === item.id) {
+          inv[i].qty = Math.min(99, (inv[i].qty || 1) + (item.qty || 1));
+          return true;
+        }
+      }
+    }
+    if (inv.length >= D.INV_MAX) return false;
+    inv.push(item);
+    return true;
   }
   function readLocal() {
     try {
@@ -255,7 +283,7 @@
     return false;
   }
   function refreshDerived() {
-    G.d = D.derive(G.save);
+    G.d = D.derive(G.save, G.buffs);
     if (G.player) {
       G.player.hp = Math.min(G.player.hp, G.d.maxHp);
       G.player.mp = Math.min(G.player.mp, G.d.maxMp);
@@ -563,7 +591,7 @@
   window.__SH = {
     D: D, S: S, A: A, SDK: SDK, T: T, G: G, view: view, el: el, canvas: canvas, ctx: ctx,
     clamp: clamp, dist: dist, angTo: angTo, angDiff: angDiff, rand: rand, randi: randi, pick: pick, fmt: fmt, esc: esc,
-    persist: persist, submitScore: submitScore, unlockAch: unlockAch, loadBestSave: loadBestSave, normalizeSave: normalizeSave,
+    persist: persist, submitScore: submitScore, unlockAch: unlockAch, loadBestSave: loadBestSave, normalizeSave: normalizeSave, addItem: addItem,
     statPointsAvail: statPointsAvail, skillPointsAvail: skillPointsAvail, hasUpgradeableSkill: hasUpgradeableSkill, refreshDerived: refreshDerived,
     buildTown: buildTown, buildField: buildField, blocked: blocked, moveEntity: moveEntity, projBlocked: projBlocked,
     randomOpenPoint: randomOpenPoint, solidAt: solidAt,

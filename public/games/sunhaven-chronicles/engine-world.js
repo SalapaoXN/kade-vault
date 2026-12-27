@@ -362,15 +362,31 @@
   function usePotion() {
     var p = G.player;
     if (p.potionCd > 0) return;
+    var bagIdx = -1;
     if (G.save.potions <= 0) {
-      floater(p.x, p.y - 22, 'ยาหมด', '#FFB3A3');
-      return;
+      var inv = G.save.inventory || [];
+      for (var bi = 0; bi < inv.length; bi++) {
+        if (inv[bi].kind === 'consumable' && inv[bi].id === 'hp_potion' && (inv[bi].qty || 1) > 0) {
+          bagIdx = bi;
+          break;
+        }
+      }
+      if (bagIdx < 0) {
+        floater(p.x, p.y - 22, 'ยาหมด', '#FFB3A3');
+        return;
+      }
     }
     if (p.hp >= G.d.maxHp) {
       floater(p.x, p.y - 22, 'HP เต็มแล้ว', '#FFE9A8');
       return;
     }
-    G.save.potions--;
+    if (bagIdx >= 0) {
+      var stk = G.save.inventory[bagIdx];
+      stk.qty = (stk.qty || 1) - 1;
+      if (stk.qty <= 0) G.save.inventory.splice(bagIdx, 1);
+    } else {
+      G.save.potions--;
+    }
     p.potionCd = 1.2;
     var heal = Math.round(G.d.maxHp * 0.4);
     p.hp = Math.min(G.d.maxHp, p.hp + heal);
@@ -390,6 +406,14 @@
     p.swingT -= dt;
     p.aegis -= dt;
     p.dashGhostT -= dt;
+    if (G.buffs && G.buffs.atkElixir > 0) {
+      G.buffs.atkElixir -= dt;
+      if (G.buffs.atkElixir <= 0) {
+        G.buffs.atkElixir = 0;
+        H.refreshDerived();
+        floater(p.x, p.y - 22, 'Elixir หมด', '#FFE9A8');
+      }
+    }
     if (p.comboT > 0) {
       p.comboT -= dt;
       if (p.comboT <= 0) p.combo = 0;
@@ -609,7 +633,11 @@
     var d = dist(e, tgt);
     var dp = dist(e, p);
     if (!e.aggro && dp < 115) e.aggro = true;
-    if (e.aggro && dp > 300 && !e.minion) e.aggro = false;
+    if (e.aggro && dp > 300 && !e.minion) {
+      e.aggro = false;
+      e.st = 'idle';
+      e.hopT = 0;
+    }
     e.hitWall = false;
     if (!e.aggro) {
       e.wt -= dt;
@@ -810,6 +838,37 @@
     G.drops.push({ kind: kind, amount: amount, x: x + rand(-6, 6), y: y + rand(-6, 6), vx: rand(-40, 40), vy: rand(-40, 40), t: 0 });
   }
 
+  function awardItemDrop(x, y, item, quiet) {
+    if (!item) return false;
+    var ok = H.addItem(item);
+    if (!ok) {
+      if (!quiet) floater(x, y - 28, 'กระเป๋าเต็ม!', '#FF9A3D');
+      return false;
+    }
+    var rar = D.RARITIES[item.rarity] || D.RARITIES.common;
+    var isGear = item.kind === 'weapon' || item.kind === 'armor' || item.kind === 'ring';
+    if (!quiet) {
+      floater(x, y - (isGear ? 30 : 22), (item.qty > 1 ? 'x' + item.qty + ' ' : '') + item.name, rar.color, isGear && (item.rarity === 'rare' || item.rarity === 'epic' || item.rarity === 'legendary'));
+    }
+    if (isGear && (item.rarity === 'rare' || item.rarity === 'epic' || item.rarity === 'legendary')) {
+      H.toast('ดรอปไอเทม ' + rar.label + '!', item.name + ' (Lv.' + item.level + ')', 'quest');
+    }
+    return true;
+  }
+
+  function zoneMaterialId(zoneId) {
+    if (zoneId === 'spire') return 'ember_core';
+    if (zoneId === 'ruins') return 'rune_dust';
+    return Math.random() < 0.6 ? 'slime_gel' : 'beast_pelt';
+  }
+
+  function rollConsumableId() {
+    var r = Math.random();
+    if (r < 0.18) return 'atk_elixir';
+    if (r < 0.48) return 'mp_potion';
+    return 'hp_potion';
+  }
+
   function killEnemy(e, rewarded) {
     if (e.dead) return;
     e.dead = true;
@@ -827,7 +886,15 @@
     if (e.elite) {
       dropLoot(e.x, e.y, 'shard', 1);
       floater(e.x, e.y - 26, 'ELITE!', '#FFD23F', true);
-    } else if (Math.random() < 0.07 * (e.mult > 2 ? 1.6 : 1)) dropLoot(e.x, e.y, 'shard', 1);
+      awardItemDrop(e.x, e.y, D.makeStackItem(zoneMaterialId(G.zoneId), randi(1, 2)), true);
+      if (Math.random() < 0.4) awardItemDrop(e.x, e.y, D.makeStackItem(rollConsumableId(), 1), true);
+      if (Math.random() < 0.75) awardItemDrop(e.x, e.y, D.generateGear(pick(['weapon', 'armor', 'ring']), e.level, D.rollRarity('elite'), G.save.classId));
+    } else {
+      if (Math.random() < 0.07 * (e.mult > 2 ? 1.6 : 1)) dropLoot(e.x, e.y, 'shard', 1);
+      if (Math.random() < 0.35) awardItemDrop(e.x, e.y, D.makeStackItem(zoneMaterialId(G.zoneId), 1), true);
+      if (Math.random() < 0.14) awardItemDrop(e.x, e.y, D.makeStackItem(rollConsumableId(), 1), true);
+      if (Math.random() < 0.18) awardItemDrop(e.x, e.y, D.generateGear(pick(['weapon', 'armor', 'ring']), e.level, D.rollRarity('normal'), G.save.classId));
+    }
     if (Math.random() < 0.035) dropLoot(e.x, e.y, 'potion', 1);
     G.save.totalKills = (G.save.totalKills || 0) + 1;
     H.questProgress(e.id, G.zoneId, false);
@@ -854,6 +921,9 @@
       for (var j = 0; j < 4; j++) dropLoot(pr.x, pr.y, 'gold', Math.max(1, Math.round(gTotal / 4)));
       if (Math.random() < 0.6) dropLoot(pr.x, pr.y, 'shard', 1);
       if (Math.random() < 0.4) dropLoot(pr.x, pr.y, 'potion', 1);
+      var chestLv = clamp(Math.max(G.save.level, z.minLv || 1), z.minLv || 1, z.maxLv || D.MAX_LEVEL);
+      awardItemDrop(pr.x, pr.y, D.generateGear(pick(['weapon', 'armor', 'ring']), chestLv, D.rollRarity('chest'), G.save.classId));
+      if (Math.random() < 0.65) awardItemDrop(pr.x, pr.y, D.makeStackItem(rollConsumableId(), 1), true);
       floater(pr.x, pr.y - 20, 'TREASURE!', '#FFD23F', true);
     }
     H.persist();
@@ -1395,7 +1465,7 @@
     makePlayer: makePlayer, updatePlayer: updatePlayer, hurtPlayer: hurtPlayer, damageEnemy: damageEnemy,
     spawnEnemy: spawnEnemy, spawnZoneEnemy: spawnZoneEnemy, updateEnemy: updateEnemy, separate: separate,
     spawnBoss: spawnBoss, updateBoss: updateBoss, updateHazards: updateHazards, updateProjectiles: updateProjectiles,
-    updateTraps: updateTraps, updateDrops: updateDrops, dropLoot: dropLoot, openProp: openProp,
+    updateTraps: updateTraps, updateDrops: updateDrops, dropLoot: dropLoot, openProp: openProp, awardItemDrop: awardItemDrop,
     makeCompanion: makeCompanion, updateCompanion: updateCompanion, makeWanderer: makeWanderer, updateWanderer: updateWanderer,
     gainExp: gainExp, nearestEnemy: nearestEnemy, castSkill: castSkill,
   });

@@ -253,6 +253,16 @@
     for (var i = 0; i < 8; i++) H.dropLoot(b.x, b.y, 'gold', Math.round(g / 8));
     for (var j = 0; j < def.shards; j++) H.dropLoot(b.x, b.y, 'shard', 1);
     H.dropLoot(b.x, b.y, 'potion', 2);
+    if (H.awardItemDrop) {
+      var bossMat = def.id === 'wyrm' ? 'dragon_scale' : def.id === 'warden' ? 'rune_dust' : 'slime_gel';
+      H.awardItemDrop(b.x, b.y, D.makeStackItem(bossMat, def.id === 'wyrm' ? 1 : 3), true);
+      H.awardItemDrop(b.x, b.y, D.makeStackItem('atk_elixir', 1), true);
+      H.awardItemDrop(b.x, b.y, D.makeStackItem('mp_potion', 1), true);
+      var bDrops = Math.random() < 0.5 ? 2 : 1;
+      for (var bi = 0; bi < bDrops; bi++) {
+        H.awardItemDrop(b.x, b.y, D.generateGear(pick(['weapon', 'armor', 'ring']), b.level, D.rollRarity('boss'), G.save.classId));
+      }
+    }
     H.gainExp(b.exp);
     toast('ปราบ ' + def.name + ' สำเร็จ!', '+' + b.exp + ' EXP • +' + def.shards + ' Shards', 'level');
     H.chat('ระบบ', G.save.name + ' ปราบ ' + def.name + ' สำเร็จ!', true);
@@ -360,25 +370,65 @@
     return '<div class="sh-npc-talk"><img src="' + S.portraitURL('npc:' + id) + '" alt="" /><div class="sh-bubble">' + esc(text) + '</div></div>';
   }
 
+  function itemIcon(it) {
+    if (!it) return '';
+    if (it.kind === 'weapon') return '⚔️';
+    if (it.kind === 'armor') return '🛡️';
+    if (it.kind === 'ring') return '💍';
+    var def = D.CONSUMABLES[it.id] || D.MATERIALS[it.id];
+    return def ? def.icon : '📦';
+  }
+  var STAT_LABELS = { atk: 'ATK', maxHp: 'HP', def: 'DEF', crit: 'CRIT', str: 'STR', agi: 'AGI', int: 'INT', vit: 'VIT' };
+  function fmtStatVal(k, v) {
+    return k === 'crit' ? Math.round(v * 100) + '%' : String(Math.round(v));
+  }
+  function compareStatsHtml(item, equipped) {
+    var st = D.itemStats(item);
+    var eqSt = equipped ? D.itemStats(equipped) : {};
+    var keys = {};
+    Object.keys(st).forEach(function (k) { keys[k] = 1; });
+    Object.keys(eqSt).forEach(function (k) { keys[k] = 1; });
+    var order = ['atk', 'maxHp', 'def', 'crit', 'str', 'agi', 'int', 'vit'].filter(function (k) { return keys[k]; });
+    if (!order.length) return '';
+    var rows = order.map(function (k) {
+      var a = st[k] || 0;
+      var b = eqSt[k] || 0;
+      var diff = a - b;
+      var diffHtml = '';
+      if (equipped && Math.abs(diff) > 0.001) {
+        var pos = diff > 0;
+        var dTxt = k === 'crit' ? (pos ? '+' : '') + Math.round(diff * 100) + '%' : (pos ? '+' : '') + Math.round(diff);
+        diffHtml = ' <span style="font-weight:700;color:' + (pos ? '#2E7A3A' : '#E6482E') + '">' + (pos ? '▲ ' : '▼ ') + dTxt + '</span>';
+      }
+      return '<div class="sh-row"><span>' + (STAT_LABELS[k] || k) + '</span><b>' + (a ? '+' + fmtStatVal(k, a) : '0') + diffHtml + '</b></div>';
+    });
+    return rows.join('');
+  }
+
   function renderModal() {
     if (!G.modal || !G.save) return;
     var s = G.save;
     var d = G.d;
     var cls = D.CLASSES[s.classId];
     var m = G.modal;
+    var eq = s.equipment || { weapon: D.makeStarterWeapon(s.classId, s.forge || 0), armor: null, ring: null };
+    var eqWep = eq.weapon || D.makeStarterWeapon(s.classId, s.forge || 0);
     var html = '';
 
     if (m.type === 'char') {
       el.modalTitle.textContent = s.name + ' — ' + cls.name + ' (Lv.' + s.level + ')';
       var sp = H.statPointsAvail();
       var skp = H.skillPointsAvail();
+      var bagCount = (s.inventory || []).length;
       html += '<div class="sh-tabs">' +
         '<button class="sh-tab' + (m.tab === 'stats' ? ' is-active' : '') + '" data-act="tab" data-val="stats">ค่าพลัง' + (sp > 0 ? ' (' + sp + ')' : '') + '</button>' +
         '<button class="sh-tab' + (m.tab === 'skills' ? ' is-active' : '') + '" data-act="tab" data-val="skills">สกิล' + (skp > 0 ? ' (' + skp + ')' : '') + '</button>' +
+        '<button class="sh-tab' + (m.tab === 'bag' ? ' is-active' : '') + '" data-act="tab" data-val="bag">กระเป๋า (' + bagCount + ')</button>' +
         '<button class="sh-tab' + (m.tab === 'info' ? ' is-active' : '') + '" data-act="tab" data-val="info">คู่มือ & เซฟ</button>' +
         '</div>';
       if (m.tab === 'stats') {
-        var tier = D.forgeTier(s.forge);
+        var wRar = D.RARITIES[eqWep.rarity] || D.RARITIES.common;
+        var elixirLeft = G.buffs && G.buffs.atkElixir > 0 ? Math.ceil(G.buffs.atkElixir) : 0;
         html += '<div class="sh-grid2"><div class="sh-card"><h3>ค่าสเตตัส <small>เหลือ ' + sp + ' แต้ม</small></h3>';
         ['str', 'agi', 'int', 'vit'].forEach(function (k) {
           var info = D.STAT_INFO[k];
@@ -386,10 +436,10 @@
             '<button class="sh-plus" data-act="stat" data-val="' + k + '"' + (sp <= 0 ? ' disabled' : '') + '>+</button></div>';
         });
         html += '</div><div class="sh-card"><h3>พลังต่อสู้ <small>CP ' + fmt(d.power) + '</small></h3>' +
-          '<div class="sh-row"><span>อาวุธ</span><b>' + esc(D.WEAPON_NAMES[s.classId]) + ' +' + s.forge + ' <span class="sh-pill" style="background:' + tier.color + ';color:#fff">' + tier.thai + '</span></b></div>' +
+          '<div class="sh-row"><span>อาวุธ</span><b>' + esc(eqWep.name) + (eqWep.forge > 0 ? ' +' + eqWep.forge : '') + ' <span class="sh-pill" style="background:' + wRar.color + ';color:#fff">' + wRar.thai + '</span></b></div>' +
           '<div class="sh-row"><span>HP สูงสุด</span><b>' + d.maxHp + '</b></div>' +
           '<div class="sh-row"><span>MP สูงสุด</span><b>' + d.maxMp + '</b></div>' +
-          '<div class="sh-row"><span>พลังโจมตี (ATK)</span><b>' + d.atk + '</b></div>' +
+          '<div class="sh-row"><span>พลังโจมตี (ATK)</span><b>' + d.atk + (elixirLeft > 0 ? ' <span class="sh-pill" style="background:#FF9A3D;color:#2B2233">+25% ' + elixirLeft + 's</span>' : '') + '</b></div>' +
           '<div class="sh-row"><span>พลังป้องกัน (DEF)</span><b>' + d.def + '</b></div>' +
           '<div class="sh-row"><span>คริติคอล</span><b>' + Math.round(d.crit * 100) + '%</b></div>' +
           '<div class="sh-row"><span>ความเร็วโจมตี / วิ่ง</span><b>' + Math.round(d.atkSpeed * 100) + '% / ' + Math.round((d.move / 74) * 100) + '%</b></div>' +
@@ -408,6 +458,94 @@
             (equipped ? 'ใส่อยู่' : owned ? 'สวมใส่' : 'ล็อก') + '</button></div>';
         });
         html += '</div>';
+      } else if (m.tab === 'bag') {
+        var inv = s.inventory || [];
+        var activeRel = s.activeRelic && D.RELICS[s.activeRelic] ? D.RELICS[s.activeRelic] : null;
+        html += '<div class="sh-card"><h3>สวมใส่อยู่ (4 ช่อง) <small>' + bagCount + '/' + D.INV_MAX + ' ช่อง</small></h3>' +
+          '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">';
+        [
+          { key: 'weapon', label: 'อาวุธ', it: eqWep, icon: '⚔️' },
+          { key: 'armor', label: 'เกราะ', it: eq.armor, icon: '🛡️' },
+          { key: 'ring', label: 'แหวน', it: eq.ring, icon: '💍' },
+          { key: 'relic', label: 'Relic', it: activeRel, icon: '👑' },
+        ].forEach(function (sl) {
+          var borderCol = sl.it ? (sl.key === 'relic' ? sl.it.color : (D.RARITIES[sl.it.rarity] || D.RARITIES.common).color) : '#c2b6a0';
+          var title = sl.it ? esc(sl.it.name) + (sl.key === 'weapon' && sl.it.forge > 0 ? ' +' + sl.it.forge : '') : 'ว่าง';
+          var clickable = (sl.key === 'armor' || sl.key === 'ring') && sl.it;
+          html += '<button type="button" ' + (clickable ? 'data-act="unequip" data-val="' + sl.key + '"' : sl.key === 'relic' ? 'data-act="tab" data-val="stats"' : '') +
+            ' style="display:grid;justify-items:center;gap:2px;padding:6px 4px;border-radius:6px;background:rgba(255,255,255,0.6);border:2.5px solid ' + borderCol + ';cursor:' + (clickable || sl.key === 'relic' ? 'pointer' : 'default') + ';font-family:inherit;font-size:11px;color:#2B2233;min-width:0">' +
+            '<span style="font-size:18px;line-height:1">' + sl.icon + '</span>' +
+            '<b style="font-size:10px;opacity:0.7">' + sl.label + '</b>' +
+            '<span style="font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%">' + title + '</span>' +
+            (clickable ? '<small style="font-size:9px;color:#7a6a5a">แตะเพื่อถอด</small>' : '') +
+            '</button>';
+        });
+        html += '</div></div>';
+
+        var trashVal = 0;
+        inv.forEach(function (it) {
+          if (it.kind === 'material' || ((it.kind === 'weapon' || it.kind === 'armor' || it.kind === 'ring') && it.rarity === 'common')) {
+            trashVal += D.sellValue(it);
+          }
+        });
+        html += '<div class="sh-card" style="margin-top:8px"><h3>กระเป๋าเก็บของ <button type="button" class="sh-btn sh-btn--sm" data-act="sellTrash"' + (trashVal <= 0 ? ' disabled' : '') + '>ขาย Common & วัตถุดิบ (+' + trashVal + 'G)</button></h3>' +
+          '<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px">';
+        for (var gi = 0; gi < D.INV_MAX; gi++) {
+          var git = inv[gi];
+          if (!git) {
+            html += '<div style="aspect-ratio:1/1;border:2px dashed rgba(43,34,51,0.22);border-radius:6px;background:rgba(43,34,51,0.05)"></div>';
+          } else {
+            var gr = D.RARITIES[git.rarity] || D.RARITIES.common;
+            var sel = m.selIdx === gi;
+            html += '<button type="button" data-act="selItem" data-val="' + gi + '" title="' + esc(git.name) + '"' +
+              ' style="position:relative;aspect-ratio:1/1;display:grid;place-items:center;border-radius:6px;background:' + (sel ? '#FFF0B8' : 'rgba(255,255,255,0.75)') + ';border:' + (sel ? '3px' : '2.5px') + ' solid ' + (sel ? '#2B2233' : gr.color) + ';box-shadow:' + (sel ? '0 0 0 2px ' + gr.color : 'none') + ';cursor:pointer;padding:0;font-size:20px">' +
+              '<span>' + itemIcon(git) + '</span>' +
+              (git.forge > 0 ? '<b style="position:absolute;top:1px;right:2px;font-size:9px;color:#fff;background:#2B2233;border-radius:3px;padding:0 2px">+' + git.forge + '</b>' : '') +
+              (git.qty > 1 ? '<b style="position:absolute;bottom:1px;right:2px;font-size:10px;color:#2B2233;background:rgba(255,255,255,0.85);border-radius:3px;padding:0 2px">' + git.qty + '</b>' : '') +
+              '<span style="position:absolute;top:2px;left:2px;width:6px;height:6px;border-radius:50%;background:' + gr.color + '"></span>' +
+              '</button>';
+          }
+        }
+        html += '</div></div>';
+
+        var selIt = m.selIdx != null ? inv[m.selIdx] : null;
+        if (selIt) {
+          var sr = D.RARITIES[selIt.rarity] || D.RARITIES.common;
+          var isGear = selIt.kind === 'weapon' || selIt.kind === 'armor' || selIt.kind === 'ring';
+          var def = D.CONSUMABLES[selIt.id] || D.MATERIALS[selIt.id];
+          var sv = D.sellValue(selIt);
+          var salv = D.salvageShards(selIt);
+          html += '<div class="sh-card" style="margin-top:8px;border-color:' + sr.color + '">' +
+            '<h3><span>' + itemIcon(selIt) + ' ' + esc(selIt.name) + (selIt.forge > 0 ? ' +' + selIt.forge : '') + (selIt.qty > 1 ? ' x' + selIt.qty : '') + '</span>' +
+            '<span class="sh-pill" style="background:' + sr.color + ';color:#fff">' + sr.label + (isGear ? ' • Lv.' + selIt.level : '') + '</span></h3>';
+          if (isGear) {
+            var curInSlot = selIt.slot === 'weapon' ? eqWep : eq[selIt.slot];
+            html += compareStatsHtml(selIt, curInSlot);
+          } else if (def) {
+            html += '<p style="margin:4px 0">' + esc(def.desc) + ' <small>(' + esc(def.thai) + ')</small></p>';
+          }
+          html += '<div class="sh-actions-row" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">';
+          if (isGear) {
+            html += '<button type="button" class="sh-btn sh-btn--sm sh-btn--primary" data-act="equip" data-val="' + m.selIdx + '">สวมใส่</button>';
+            if (selIt.slot === 'weapon' && eqWep.forge > 0) {
+              var tf = D.transferForgeResult(eqWep.forge, selIt.rarity);
+              if (tf === null) {
+                html += '<button type="button" class="sh-btn sh-btn--sm" disabled>โอน + ไม่ได้ (Legendary เริ่ม +0)</button>';
+              } else {
+                html += '<button type="button" class="sh-btn sh-btn--sm sh-btn--good" data-act="transferEquip" data-val="' + m.selIdx + '">โอน +' + eqWep.forge + '→+' + tf + ' & ใส่</button>';
+              }
+            }
+          } else if (selIt.kind === 'consumable') {
+            html += '<button type="button" class="sh-btn sh-btn--sm sh-btn--good" data-act="useItem" data-val="' + m.selIdx + '">ใช้งาน</button>';
+          }
+          html += '<button type="button" class="sh-btn sh-btn--sm" data-act="sellItem" data-val="' + m.selIdx + '">ขาย (+' + sv + 'G)</button>';
+          if (salv > 0) {
+            html += '<button type="button" class="sh-btn sh-btn--sm sh-btn--danger" data-act="salvageItem" data-val="' + m.selIdx + '">แยกส่วน (+' + salv + ' Shard)</button>';
+          }
+          html += '</div></div>';
+        } else {
+          html += '<p style="text-align:center;font-size:12px;opacity:0.75;margin:8px 0 0">แตะไอเทมในกระเป๋าเพื่อดูค่าพลัง เปรียบเทียบ สวมใส่ ขาย หรือแยกส่วน</p>';
+        }
       } else if (m.tab === 'skills') {
         html += '<div class="sh-card"><h3>สกิลอาชีพ ' + cls.name + ' <small>เหลือ ' + skp + ' แต้มสกิล</small></h3>';
         cls.skills.forEach(function (id, idx) {
@@ -474,19 +612,23 @@
     } else if (m.type === 'smith') {
       el.modalTitle.textContent = 'Blacksmith Orin — ตีบวกอาวุธ';
       html += npcHeader('smith', m.msg || pick(D.NPC_LINES.smith));
-      var tier2 = D.forgeTier(s.forge);
-      var cost = D.forgeCost(s.forge);
-      var maxed = s.forge >= D.FORGE_MAX;
+      var curF = eqWep.forge || 0;
+      var wRar2 = D.RARITIES[eqWep.rarity] || D.RARITIES.common;
+      var tier2 = D.forgeTier(curF);
+      var cost = D.forgeCost(curF);
+      var maxed = curF >= D.FORGE_MAX;
       var afford = s.gold >= cost.gold && s.shards >= cost.shards;
+      var curAtk = D.itemStats(eqWep).atk || 0;
+      var nextAtk = curAtk + (D.forgeBonus(curF + 1) - D.forgeBonus(curF));
       html += '<div class="sh-card"><div class="sh-forge">' +
-        '<div class="sh-weapon' + (m.fx ? ' is-' + m.fx : '') + '" style="--tier:' + tier2.color + '">+' + s.forge + '</div>' +
-        '<div><h3>' + esc(D.WEAPON_NAMES[s.classId]) + ' +' + s.forge + ' <span class="sh-pill" style="background:' + tier2.color + ';color:#fff">' + tier2.name + '</span></h3>' +
-        '<div class="sh-row"><span>พลังอาวุธปัจจุบัน</span><b>' + D.weaponPower(s.forge) + (maxed ? '' : ' → ' + D.weaponPower(s.forge + 1)) + '</b></div>' +
+        '<div class="sh-weapon' + (m.fx ? ' is-' + m.fx : '') + '" style="--tier:' + tier2.color + '">+' + curF + '</div>' +
+        '<div><h3>' + esc(eqWep.name) + ' +' + curF + ' <span class="sh-pill" style="background:' + wRar2.color + ';color:#fff">' + wRar2.label + '</span></h3>' +
+        '<div class="sh-row"><span>พลังอาวุธ (ATK)</span><b>' + curAtk + (maxed ? '' : ' → ' + nextAtk) + '</b></div>' +
         (maxed ? '<p><b>อาวุธถึงระดับสูงสุดแล้ว!</b></p>' :
           '<div class="sh-row"><span>ค่าตีบวก</span><b>' + cost.gold + 'G' + (cost.shards ? ' + ' + cost.shards + ' Shards' : '') + '</b></div>' +
           '<div class="sh-row"><span>โอกาสสำเร็จ</span><b>' + Math.round(cost.rate * 100) + '% (ไม่ลดระดับเมื่อพลาด)</b></div>') +
         '<div class="sh-actions-row">' +
-        (maxed ? '' : '<button class="sh-btn sh-btn--primary" data-act="forge"' + (!afford ? ' disabled' : '') + '>ตีบวกเป็น +' + (s.forge + 1) + '</button>') +
+        (maxed ? '' : '<button class="sh-btn sh-btn--primary" data-act="forge"' + (!afford ? ' disabled' : '') + '>ตีบวกเป็น +' + (curF + 1) + '</button>') +
         '<button class="sh-btn" data-act="buyPotion"' + (s.gold < 25 ? ' disabled' : '') + '>ซื้อยาฟื้น HP (25G)</button></div>' +
         '</div></div></div>';
     } else if (m.type === 'guild') {
@@ -538,6 +680,128 @@
     if (act === 'close') return closeModal();
     if (act === 'tab') {
       G.modal.tab = val;
+      G.modal.selIdx = null;
+      return renderModal();
+    }
+    if (act === 'selItem') {
+      var si = Number(val);
+      G.modal.selIdx = G.modal.selIdx === si ? null : si;
+      A.play('click');
+      return renderModal();
+    }
+    if (act === 'unequip') {
+      if ((val !== 'armor' && val !== 'ring') || !s.equipment || !s.equipment[val]) return;
+      if (!H.addItem(s.equipment[val])) {
+        toast('กระเป๋าเต็ม!', 'ขายหรือแยกส่วนไอเทมก่อนถอด', 'bad');
+        return;
+      }
+      s.equipment[val] = null;
+      H.refreshDerived();
+      A.play('click');
+      H.persist();
+      H.submitScore(false);
+      return renderModal();
+    }
+    if (act === 'equip' || act === 'transferEquip') {
+      var ei = Number(val);
+      var target = s.inventory[ei];
+      if (!target || (target.kind !== 'weapon' && target.kind !== 'armor' && target.kind !== 'ring')) return;
+      var slot = target.slot;
+      var old = s.equipment[slot] || null;
+      if (act === 'transferEquip') {
+        if (slot !== 'weapon' || !old || !(old.forge > 0)) return;
+        var nextF = D.transferForgeResult(old.forge, target.rarity);
+        if (nextF === null) return;
+        target.forge = nextF;
+        old.forge = 0; // Anti-exploit: reset source weapon forge to 0
+        toast('โอนตีบวกสำเร็จ!', target.name + ' กลายเป็น +' + nextF + ' (อาวุธเดิมรีเซ็ตเป็น +0)', 'quest');
+      }
+      s.equipment[slot] = target;
+      if (old) s.inventory[ei] = old;
+      else s.inventory.splice(ei, 1);
+      if (slot === 'weapon') s.forge = target.forge || 0;
+      G.modal.selIdx = null;
+      H.refreshDerived();
+      A.play(act === 'transferEquip' ? 'forgeOk' : 'click');
+      H.persist();
+      H.submitScore(false);
+      return renderModal();
+    }
+    if (act === 'useItem') {
+      var ui = Number(val);
+      var cit = s.inventory[ui];
+      if (!cit || cit.kind !== 'consumable') return;
+      var p = G.player;
+      if (cit.id === 'hp_potion') {
+        if (p.hp >= G.d.maxHp) return toast('HP เต็มแล้ว', '', 'quest');
+        var hh = Math.round(G.d.maxHp * 0.4);
+        p.hp = Math.min(G.d.maxHp, p.hp + hh);
+        toast('ฟื้นฟู +' + hh + ' HP', '', 'quest');
+        A.play('heal');
+      } else if (cit.id === 'mp_potion') {
+        if (p.mp >= G.d.maxMp) return toast('MP เต็มแล้ว', '', 'quest');
+        var hm = Math.round(G.d.maxMp * 0.5);
+        p.mp = Math.min(G.d.maxMp, p.mp + hm);
+        toast('ฟื้นฟู +' + hm + ' MP', '', 'quest');
+        A.play('heal');
+      } else if (cit.id === 'atk_elixir') {
+        G.buffs.atkElixir = 30;
+        H.refreshDerived();
+        toast('ดื่ม Attack Elixir!', '+25% ATK เป็นเวลา 30 วินาที', 'quest');
+        A.play('quest');
+      } else return;
+      cit.qty = (cit.qty || 1) - 1;
+      if (cit.qty <= 0) {
+        s.inventory.splice(ui, 1);
+        G.modal.selIdx = null;
+      }
+      H.persist();
+      return renderModal();
+    }
+    if (act === 'sellItem') {
+      var sli = Number(val);
+      var sit = s.inventory[sli];
+      if (!sit) return;
+      var gained = D.sellValue(sit);
+      s.gold += gained;
+      s.inventory.splice(sli, 1);
+      G.modal.selIdx = null;
+      A.play('coin');
+      toast('ขาย ' + sit.name + ' สำเร็จ', '+' + gained + 'G', 'quest');
+      H.persist();
+      return renderModal();
+    }
+    if (act === 'salvageItem') {
+      var svi = Number(val);
+      var svit = s.inventory[svi];
+      var sh = D.salvageShards(svit);
+      if (!svit || sh <= 0) return;
+      s.shards += sh;
+      s.inventory.splice(svi, 1);
+      G.modal.selIdx = null;
+      A.play('forgeOk');
+      toast('แยกส่วน ' + svit.name, '+' + sh + ' Aether Shard', 'quest');
+      H.persist();
+      return renderModal();
+    }
+    if (act === 'sellTrash') {
+      var totalG = 0;
+      var soldCount = 0;
+      s.inventory = (s.inventory || []).filter(function (it) {
+        var isTrash = it.kind === 'material' || ((it.kind === 'weapon' || it.kind === 'armor' || it.kind === 'ring') && it.rarity === 'common');
+        if (isTrash) {
+          totalG += D.sellValue(it);
+          soldCount++;
+          return false;
+        }
+        return true;
+      });
+      if (soldCount <= 0) return;
+      s.gold += totalG;
+      G.modal.selIdx = null;
+      A.play('coin');
+      toast('ขายไอเทม ' + soldCount + ' ช่อง', '+' + totalG + 'G', 'quest');
+      H.persist();
       return renderModal();
     }
     if (act === 'stat') {
@@ -568,22 +832,26 @@
       return renderModal();
     }
     if (act === 'forge') {
-      var cost = D.forgeCost(s.forge);
-      if (s.forge >= D.FORGE_MAX || s.gold < cost.gold || s.shards < cost.shards) return;
+      var wep = s.equipment && s.equipment.weapon;
+      if (!wep) return;
+      var fLv = wep.forge || 0;
+      var cost = D.forgeCost(fLv);
+      if (fLv >= D.FORGE_MAX || s.gold < cost.gold || s.shards < cost.shards) return;
       s.gold -= cost.gold;
       s.shards -= cost.shards;
       if (Math.random() <= cost.rate) {
-        s.forge++;
+        wep.forge = fLv + 1;
+        s.forge = wep.forge;
         H.refreshDerived();
         A.play('forgeOk');
         G.modal.fx = 'glow';
-        G.modal.msg = 'สำเร็จ! ' + D.WEAPON_NAMES[s.classId] + ' เลื่อนขั้นเป็น +' + s.forge + ' แล้ว!';
-        if (s.forge >= 6) H.unlockAch('legendary_forge');
+        G.modal.msg = 'สำเร็จ! ' + wep.name + ' เลื่อนขั้นเป็น +' + wep.forge + ' แล้ว!';
+        if (wep.forge >= 6) H.unlockAch('legendary_forge');
         H.submitScore(true);
       } else {
         A.play('forgeFail');
         G.modal.fx = 'shake';
-        G.modal.msg = 'ตีพลาด… วัสดุหายไป แต่อาวุธยังคงอยู่ระดับ +' + s.forge;
+        G.modal.msg = 'ตีพลาด… วัสดุหายไป แต่อาวุธยังคงอยู่ระดับ +' + wep.forge;
       }
       H.persist();
       return renderModal();
@@ -601,6 +869,10 @@
     if (act === 'switchClass') {
       if (val === s.classId || !D.CLASSES[val]) return;
       s.classId = val;
+      if (s.equipment && s.equipment.weapon && String(s.equipment.weapon.uid || '').indexOf('starter_') === 0) {
+        s.equipment.weapon.name = D.WEAPON_NAMES[val];
+        s.equipment.weapon.uid = 'starter_' + val;
+      }
       var first = D.CLASSES[val].skills[0];
       if (!s.skillRanks[val][first]) s.skillRanks[val][first] = 1;
       H.refreshDerived();
@@ -739,8 +1011,12 @@
     el.gold.textContent = fmt(s.gold);
     el.shards.textContent = fmt(s.shards);
     el.cp.textContent = fmt(d.power);
-    el.potionCount.textContent = s.potions;
-    el.tPotionCount.textContent = s.potions;
+    var totalPot = s.potions || 0;
+    (s.inventory || []).forEach(function (it) {
+      if (it.kind === 'consumable' && it.id === 'hp_potion') totalPot += it.qty || 1;
+    });
+    el.potionCount.textContent = totalPot;
+    el.tPotionCount.textContent = totalPot;
     el.charDot.classList.toggle('is-hidden', H.statPointsAvail() <= 0 && !H.hasUpgradeableSkill());
 
     var cls = D.CLASSES[s.classId];
@@ -795,6 +1071,20 @@
       } else if (streakEl && streakEl.parentNode) {
         streakEl.parentNode.removeChild(streakEl);
       }
+      var elixEl = document.getElementById('sh-elixir');
+      var elixT = G.buffs && G.buffs.atkElixir > 0 ? Math.ceil(G.buffs.atkElixir) : 0;
+      if (elixT > 0) {
+        if (!elixEl) {
+          elixEl = document.createElement('span');
+          elixEl.id = 'sh-elixir';
+          elixEl.className = 'sh-chip';
+          elixEl.style.background = '#FF9A3D';
+          walletEl.appendChild(elixEl);
+        }
+        elixEl.textContent = '⚡+25% ' + elixT + 's';
+      } else if (elixEl && elixEl.parentNode) {
+        elixEl.parentNode.removeChild(elixEl);
+      }
     }
   }
 
@@ -836,6 +1126,7 @@
 
   function startGame(save) {
     G.save = H.normalizeSave(save);
+    G.buffs = { atkElixir: 0 };
     H.refreshDerived();
     G.mode = 'play';
     G.dead = false;

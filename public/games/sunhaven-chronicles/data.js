@@ -117,30 +117,73 @@
     return p;
   }
 
+  function forgeBonus(forgeLv) {
+    var f = Math.max(0, forgeLv || 0);
+    var p = f * 5;
+    if (f > 5) p += (f - 5) * 4;
+    return p;
+  }
+
+  function itemStats(item) {
+    var out = {};
+    if (!item || !item.stats) return out;
+    for (var k in item.stats) out[k] = item.stats[k];
+    if (item.slot === 'weapon' && item.forge > 0) {
+      out.atk = (out.atk || 0) + forgeBonus(item.forge);
+    }
+    return out;
+  }
+
+  function sumEquipStats(save) {
+    var out = { atk: 0, maxHp: 0, def: 0, crit: 0, str: 0, agi: 0, int: 0, vit: 0 };
+    var eq = save && save.equipment;
+    if (!eq) {
+      out.atk = weaponPower(save && save.forge ? save.forge : 0);
+      return out;
+    }
+    ['weapon', 'armor', 'ring'].forEach(function (slot) {
+      var it = eq[slot];
+      if (!it) return;
+      var st = itemStats(it);
+      for (var k in st) {
+        if (out[k] !== undefined) out[k] += st[k];
+      }
+    });
+    return out;
+  }
+
   function totalStats(save) {
     var cls = CLASSES[save.classId];
     var a = save.stats;
+    var eq = sumEquipStats(save);
     return {
-      str: 4 + cls.bonus.str + a.str,
-      agi: 4 + cls.bonus.agi + a.agi,
-      int: 4 + cls.bonus.int + a.int,
-      vit: 4 + cls.bonus.vit + a.vit,
+      str: 4 + cls.bonus.str + a.str + eq.str,
+      agi: 4 + cls.bonus.agi + a.agi + eq.agi,
+      int: 4 + cls.bonus.int + a.int + eq.int,
+      vit: 4 + cls.bonus.vit + a.vit + eq.vit,
     };
   }
 
-  function derive(save) {
+  function derive(save, buffs) {
     var cls = CLASSES[save.classId];
-    var s = totalStats(save);
+    var eq = sumEquipStats(save);
+    var s = {
+      str: 4 + cls.bonus.str + save.stats.str + eq.str,
+      agi: 4 + cls.bonus.agi + save.stats.agi + eq.agi,
+      int: 4 + cls.bonus.int + save.stats.int + eq.int,
+      vit: 4 + cls.bonus.vit + save.stats.vit + eq.vit,
+    };
     var lv = save.level;
-    var wp = weaponPower(save.forge || 0);
+    var wp = eq.atk;
     var relic = save.activeRelic || null;
-    var crit = 0.05 + s.agi * 0.007 + (cls.id === 'ranger' ? 0.06 : 0) + (relic === 'ignis_fang' ? 0.12 : 0);
+    var crit = 0.05 + s.agi * 0.007 + (cls.id === 'ranger' ? 0.06 : 0) + (relic === 'ignis_fang' ? 0.12 : 0) + eq.crit;
     var atk;
     if (cls.id === 'knight') atk = wp + s.str * 2.4 + lv * 1.6;
     else if (cls.id === 'mage') atk = wp + s.int * 2.5 + lv * 1.5;
     else atk = wp + s.agi * 1.7 + s.str * 0.8 + lv * 1.5;
+    if (buffs && buffs.atkElixir > 0) atk *= 1.25;
     var skillAtk = atk * (1 + s.int * 0.012);
-    var maxHp = Math.round(cls.hpBase + s.vit * 14 + lv * 10);
+    var maxHp = Math.round(cls.hpBase + s.vit * 14 + lv * 10 + eq.maxHp);
     if (relic === 'moss_crown') maxHp = Math.round(maxHp * 1.15);
     var mpRegen = 1.2 + s.int * 0.12;
     if (relic === 'aether_core') mpRegen *= 1.2;
@@ -148,7 +191,7 @@
       stats: s,
       maxHp: maxHp,
       maxMp: Math.round(cls.mpBase + s.int * 7 + lv * 3),
-      def: Math.round((cls.defBase + s.vit * 1.4 + lv * 0.8) * 10) / 10,
+      def: Math.round((cls.defBase + s.vit * 1.4 + lv * 0.8 + eq.def) * 10) / 10,
       crit: Math.min(0.75, crit),
       critMult: 1.7 + (relic === 'ignis_fang' ? 0.2 : 0),
       cdMult: relic === 'aether_core' ? 0.85 : 1,
@@ -284,7 +327,7 @@
     'ใครรู้วิธีหลบเลเซอร์ Warden บ้าง',
     'แวะน้ำพุก่อนออกล่าทุกครั้งนะทุกคน',
     'Gale Ranger คริติคอลแตกเป็นพันเลย',
-    'ไปหอคอยเพลิงต้องอย่างต่ำ Lv.9 นะ',
+    'ไปหอคอยเพลิงต้องอย่างต่ำ Lv.25 นะ',
     'พึ่งได้ Achievement DRAGONFALL ร้องไห้',
     'Lyra ฮีลเก่งกว่าเพื่อนผมอีก 555',
   ];
@@ -293,6 +336,166 @@
     healer: { id: 'healer', name: 'Lyra', role: 'Healer', classId: 'mage', cost: 60, color: '#F2D16B' },
     tank: { id: 'tank', name: 'Bram', role: 'Guardian', classId: 'knight', cost: 60, color: '#8A6A4A' },
   };
+
+  var INV_MAX = 24;
+  var RARITIES = {
+    common:    { id: 'common',    label: 'Common',    thai: 'ธรรมดา',   color: '#9AA0A6', mult: 1.0,  bonusCount: 0, sellMult: 1.0, transferPenalty: 0,    salvage: 0 },
+    uncommon:  { id: 'uncommon',  label: 'Uncommon',  thai: 'ดี',       color: '#3FA34D', mult: 1.25, bonusCount: 1, sellMult: 1.7, transferPenalty: 0,    salvage: 0 },
+    rare:      { id: 'rare',      label: 'Rare',      thai: 'หายาก',    color: '#3A7BD5', mult: 1.6,  bonusCount: 2, sellMult: 2.8, transferPenalty: 2,    salvage: 1 },
+    epic:      { id: 'epic',      label: 'Epic',      thai: 'มหากาพย์', color: '#B35CE0', mult: 2.1,  bonusCount: 3, sellMult: 4.5, transferPenalty: 4,    salvage: 2 },
+    legendary: { id: 'legendary', label: 'Legendary', thai: 'ตำนาน',    color: '#F5A623', mult: 3.6,  bonusCount: 4, sellMult: 8.0, transferPenalty: null, salvage: 5 },
+  };
+  var RARITY_ORDER = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
+
+  var CONSUMABLES = {
+    hp_potion: { id: 'hp_potion', kind: 'consumable', name: 'Health Potion', thai: 'ยาฟื้น HP', desc: 'ฟื้น HP ทันที 40%', icon: '🧪', color: '#E6482E', sell: 12, maxStack: 99 },
+    mp_potion: { id: 'mp_potion', kind: 'consumable', name: 'Mana Potion', thai: 'ยาฟื้น MP', desc: 'ฟื้น MP ทันที 50%', icon: '💧', color: '#3A7BD5', sell: 12, maxStack: 99 },
+    atk_elixir: { id: 'atk_elixir', kind: 'consumable', name: 'Attack Elixir', thai: 'ยาเร่งพลังโจมตี', desc: '+25% ATK เป็นเวลา 30 วินาที', icon: '⚡', color: '#FF9A3D', sell: 35, maxStack: 99 },
+  };
+
+  var MATERIALS = {
+    slime_gel: { id: 'slime_gel', kind: 'material', name: 'Slime Gel', thai: 'เมือกมอนสเตอร์', desc: 'วัตถุดิบขายแลก Gold', icon: '🟢', color: '#7CD957', sell: 8, maxStack: 99 },
+    beast_pelt: { id: 'beast_pelt', kind: 'material', name: 'Beast Pelt', thai: 'หนังสัตว์ป่า', desc: 'วัตถุดิบขายแลก Gold', icon: '🟫', color: '#A86E38', sell: 14, maxStack: 99 },
+    rune_dust: { id: 'rune_dust', kind: 'material', name: 'Rune Dust', thai: 'ผงรูนโบราณ', desc: 'วัตถุดิบขายแลก Gold', icon: '✨', color: '#7FE3F0', sell: 26, maxStack: 99 },
+    ember_core: { id: 'ember_core', kind: 'material', name: 'Ember Core', thai: 'แกนเถ้าเพลิง', desc: 'วัตถุดิบขายแลก Gold', icon: '🔥', color: '#FF7A2C', sell: 48, maxStack: 99 },
+    dragon_scale: { id: 'dragon_scale', kind: 'material', name: 'Dragon Scale', thai: 'เกล็ดมังกร', desc: 'วัตถุดิบหายากขายได้ราคาสูง', icon: '🐉', color: '#F5A623', sell: 120, maxStack: 99 },
+  };
+
+  var GEAR_PREFIX = {
+    common: '',
+    uncommon: 'Fine ',
+    rare: 'Azure ',
+    epic: 'Arcane ',
+    legendary: 'Sunforged ',
+  };
+  var WEAPON_BASES = {
+    knight: ['Blade', 'Broadsword', 'Claymore', 'Sunblade'],
+    mage: ['Staff', 'Wand', 'Scepter', 'Starcaster'],
+    ranger: ['Bow', 'Longbow', 'Recurve', 'Galebow'],
+  };
+  var ARMOR_BASES = ['Tunic', 'Chainmail', 'Cuirass', 'Aegis Mail'];
+  var RING_BASES = ['Band', 'Signet', 'Loop', 'Crest Ring'];
+
+  var _itemSeq = 1;
+  function makeItemUid() {
+    return 'it_' + Date.now().toString(36) + '_' + (_itemSeq++);
+  }
+
+  function makeStarterWeapon(classId, forgeLv) {
+    return {
+      uid: 'starter_' + (classId || 'knight'),
+      kind: 'weapon',
+      slot: 'weapon',
+      name: WEAPON_NAMES[classId] || 'Sunsteel Blade',
+      rarity: 'common',
+      level: 1,
+      forge: Math.max(0, Math.min(FORGE_MAX, forgeLv || 0)),
+      stats: { atk: 8 },
+      sell: 15,
+    };
+  }
+
+  function makeStackItem(id, qty) {
+    var def = CONSUMABLES[id] || MATERIALS[id];
+    if (!def) return null;
+    return {
+      uid: 'st_' + id,
+      id: id,
+      kind: def.kind,
+      name: def.name,
+      rarity: id === 'dragon_scale' ? 'rare' : id === 'atk_elixir' || id === 'ember_core' ? 'uncommon' : 'common',
+      qty: Math.max(1, qty || 1),
+    };
+  }
+
+  function rollRarity(source) {
+    var r = Math.random();
+    if (source === 'boss') {
+      if (r < 0.22) return 'legendary';
+      if (r < 0.65) return 'epic';
+      return 'rare';
+    }
+    if (source === 'elite' || source === 'chest') {
+      if (r < 0.04) return 'legendary';
+      if (r < 0.22) return 'epic';
+      if (r < 0.62) return 'rare';
+      return 'uncommon';
+    }
+    if (r < 0.005) return 'legendary';
+    if (r < 0.04) return 'epic';
+    if (r < 0.18) return 'rare';
+    if (r < 0.48) return 'uncommon';
+    return 'common';
+  }
+
+  function generateGear(slot, level, rarityId, classId) {
+    var lv = Math.max(1, Math.min(MAX_LEVEL, Math.round(level || 1)));
+    var rar = RARITIES[rarityId] || RARITIES.common;
+    var rIdx = RARITY_ORDER.indexOf(rar.id);
+    var stats = {};
+    var name = '';
+    if (slot === 'weapon') {
+      stats.atk = Math.round((14 + lv * 1.2) * rar.mult);
+      var wList = WEAPON_BASES[classId] || WEAPON_BASES.knight;
+      name = (GEAR_PREFIX[rar.id] || '') + wList[Math.min(wList.length - 1, Math.max(0, Math.floor((rIdx + Math.random() * 1.2) * 0.75)))];
+    } else if (slot === 'armor') {
+      stats.maxHp = Math.round((24 + lv * 5) * rar.mult);
+      stats.def = Math.round((2 + lv * 0.45) * rar.mult);
+      name = (GEAR_PREFIX[rar.id] || '') + ARMOR_BASES[Math.min(ARMOR_BASES.length - 1, Math.floor(rIdx * 0.8 + (Math.random() < 0.35 ? 1 : 0)))];
+    } else {
+      slot = 'ring';
+      stats.crit = Math.round((0.02 + rar.mult * 0.015) * 100) / 100;
+      var mainPool = ['str', 'agi', 'int', 'vit'];
+      var mainKey = mainPool[Math.floor(Math.random() * mainPool.length)];
+      stats[mainKey] = Math.max(1, Math.round((1 + lv * 0.14) * rar.mult));
+      name = (GEAR_PREFIX[rar.id] || '') + RING_BASES[Math.min(RING_BASES.length - 1, Math.floor(rIdx * 0.8 + (Math.random() < 0.35 ? 1 : 0)))];
+    }
+    var bonusPool = ['atk', 'maxHp', 'def', 'str', 'agi', 'int', 'vit', 'crit'].filter(function (k) {
+      return stats[k] === undefined;
+    });
+    for (var i = 0; i < rar.bonusCount && bonusPool.length > 0; i++) {
+      var idx = Math.floor(Math.random() * bonusPool.length);
+      var bk = bonusPool.splice(idx, 1)[0];
+      if (bk === 'atk') stats.atk = Math.max(2, Math.round((3 + lv * 0.45) * rar.mult * 0.65));
+      else if (bk === 'maxHp') stats.maxHp = Math.max(12, Math.round((14 + lv * 2.5) * rar.mult * 0.7));
+      else if (bk === 'def') stats.def = Math.max(1, Math.round((1 + lv * 0.25) * rar.mult * 0.7));
+      else if (bk === 'crit') stats.crit = Math.round((0.02 + Math.min(0.05, rIdx * 0.012)) * 100) / 100;
+      else stats[bk] = Math.max(1, Math.round((1 + lv * 0.11) * rar.mult));
+    }
+    return {
+      uid: makeItemUid(),
+      kind: slot,
+      slot: slot,
+      name: name,
+      rarity: rar.id,
+      level: lv,
+      forge: 0,
+      stats: stats,
+      sell: Math.round((14 + lv * 4) * rar.sellMult),
+    };
+  }
+
+  function transferForgeResult(srcForge, targetRarity) {
+    var r = RARITIES[targetRarity] || RARITIES.common;
+    if (r.transferPenalty === null) return null;
+    return Math.max(0, (srcForge || 0) - r.transferPenalty);
+  }
+
+  function sellValue(item) {
+    if (!item) return 0;
+    if (item.kind === 'consumable' || item.kind === 'material') {
+      var def = CONSUMABLES[item.id] || MATERIALS[item.id];
+      return (def ? def.sell : 5) * (item.qty || 1);
+    }
+    return item.sell || 10;
+  }
+
+  function salvageShards(item) {
+    if (!item || (item.kind !== 'weapon' && item.kind !== 'armor' && item.kind !== 'ring')) return 0;
+    var r = RARITIES[item.rarity] || RARITIES.common;
+    if (!r.salvage) return 0;
+    return r.salvage + Math.floor((item.forge || 0) / 2);
+  }
 
   function newSave(name, classId) {
     var ranks = {};
@@ -315,6 +518,12 @@
       stats: { str: 0, agi: 0, int: 0, vit: 0 },
       skillRanks: ranks,
       forge: 0,
+      equipment: {
+        weapon: makeStarterWeapon(classId, 0),
+        armor: null,
+        ring: null,
+      },
+      inventory: [],
       questIndex: 0,
       quest: null,
       bounty: null,
@@ -368,6 +577,8 @@
     monsterStats: monsterStats,
     bossStats: bossStats,
     weaponPower: weaponPower,
+    forgeBonus: forgeBonus,
+    itemStats: itemStats,
     totalStats: totalStats,
     derive: derive,
     skillRankPower: skillRankPower,
@@ -376,6 +587,18 @@
     forgeCost: forgeCost,
     forgeTier: forgeTier,
     WEAPON_NAMES: WEAPON_NAMES,
+    INV_MAX: INV_MAX,
+    RARITIES: RARITIES,
+    RARITY_ORDER: RARITY_ORDER,
+    CONSUMABLES: CONSUMABLES,
+    MATERIALS: MATERIALS,
+    makeStarterWeapon: makeStarterWeapon,
+    makeStackItem: makeStackItem,
+    rollRarity: rollRarity,
+    generateGear: generateGear,
+    transferForgeResult: transferForgeResult,
+    sellValue: sellValue,
+    salvageShards: salvageShards,
     MONSTERS: MONSTERS,
     BOSSES: BOSSES,
     ZONES: ZONES,
