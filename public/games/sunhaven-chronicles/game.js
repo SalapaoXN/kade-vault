@@ -405,6 +405,21 @@
     return rows.join('');
   }
 
+  function zoneLockInfo(zid, s) {
+    var z = D.ZONES[zid];
+    if (!z || zid === 'town' || zid === 'meadow') {
+      return { unlocked: true, reqLv: z ? z.rec : 0, reqBoss: null, missing: [] };
+    }
+    var reqLv = zid === 'ruins' ? Math.max(z.rec, 10) : zid === 'spire' ? Math.max(z.rec, 25) : z.rec;
+    var reqBoss = zid === 'ruins' ? 'mossking' : zid === 'spire' ? 'warden' : null;
+    var missing = [];
+    if (s.level < reqLv) missing.push('ต้อง Lv.' + reqLv);
+    if (reqBoss && !(s.bossKills && s.bossKills[reqBoss] > 0)) {
+      missing.push('ปราบ ' + D.BOSSES[reqBoss].name);
+    }
+    return { unlocked: missing.length === 0, reqLv: reqLv, reqBoss: reqBoss, missing: missing };
+  }
+
   function renderModal() {
     if (!G.modal || !G.save) return;
     var s = G.save;
@@ -655,12 +670,14 @@
       html += '<div class="sh-zone-list">';
       D.ZONE_ORDER.forEach(function (zid) {
         var z = D.ZONES[zid];
-        var unlocked = s.unlockedZones.indexOf(zid) >= 0 || s.level >= z.rec;
+        var info = zoneLockInfo(zid, s);
         var bossDef = D.BOSSES[z.boss];
-        html += '<div class="sh-zone-item' + (!unlocked ? ' is-locked' : '') + '"><div>' +
-          '<strong>' + z.name + ' <span class="sh-pill' + (s.level < z.rec ? ' sh-pill--warn' : ' sh-pill--alt') + '">Lv.' + z.rec + '+</span></strong>' +
-          '<small>' + z.thai + ' • บอส: ' + bossDef.name + (s.bossKills[z.boss] ? ' (ปราบแล้ว ' + s.bossKills[z.boss] + ' ครั้ง)' : '') + '</small></div>' +
-          '<button class="sh-btn sh-btn--sm sh-btn--primary" data-act="warp" data-val="' + zid + '"' + (!unlocked ? ' disabled' : '') + '>' + (unlocked ? 'วาร์ป' : 'ล็อก') + '</button></div>';
+        var btnLabel = info.unlocked ? 'วาร์ป' : info.missing[0];
+        html += '<div class="sh-zone-item' + (!info.unlocked ? ' is-locked' : '') + '"><div>' +
+          '<strong>' + z.name + ' <span class="sh-pill' + (s.level < info.reqLv ? ' sh-pill--warn' : ' sh-pill--alt') + '">Lv.' + info.reqLv + '+</span></strong>' +
+          '<small>' + z.thai + ' • บอส: ' + bossDef.name + (s.bossKills && s.bossKills[z.boss] ? ' (ปราบแล้ว ' + s.bossKills[z.boss] + ' ครั้ง)' : '') +
+          (!info.unlocked ? '<br>เงื่อนไข: ' + info.missing.join(' • ') : '') + '</small></div>' +
+          '<button class="sh-btn sh-btn--sm sh-btn--primary" data-act="warp" data-val="' + zid + '"' + (!info.unlocked ? ' disabled' : '') + '>' + btnLabel + '</button></div>';
       });
       html += '</div>';
     } else if (m.type === 'healer' || m.type === 'tank') {
@@ -908,6 +925,7 @@
       return renderModal();
     }
     if (act === 'warp') {
+      if (val !== 'town' && !zoneLockInfo(val, s).unlocked) return;
       closeModal();
       return enterZone(val, val === 'town');
     }

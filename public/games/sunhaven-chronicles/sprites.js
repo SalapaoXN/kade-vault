@@ -514,80 +514,213 @@
     var c = makeCanvas(32, 32);
     var x = c.getContext('2d');
     x.imageSmoothingEnabled = false;
-    var bg = { whirlwind: '#E6482E', aegis: '#F5C542', sunbreaker: '#F5A623', frostnova: '#7FE3F0', starfall: '#B35CE0', blink: '#3A7BD5', volley: '#3FA34D', windtrap: '#2CB5B5', barrage: '#9BCB3C' }[id] || '#888';
-    px(x, 0, 0, 32, 32, '#2B2233');
-    px(x, 2, 2, 28, 28, bg);
-    px(x, 2, 2, 28, 3, 'rgba(255,255,255,0.35)');
-    x.fillStyle = '#2B2233';
-    x.strokeStyle = '#2B2233';
-    x.lineWidth = 3;
-    var i, a;
+
+    var pal = {
+      whirlwind: { glow: 'rgba(255,94,58,0.38)', mid: '#C8372D', main: '#FF6B42', hi: '#FFD199' },
+      aegis:     { glow: 'rgba(245,197,66,0.36)', mid: '#B8841E', main: '#F5C542', hi: '#FFF6C2' },
+      sunbreaker:{ glow: 'rgba(255,166,35,0.40)', mid: '#C76F14', main: '#FFAD33', hi: '#FFF3B0' },
+      frostnova: { glow: 'rgba(92,225,230,0.38)', mid: '#1E8FA8', main: '#6EE7F0', hi: '#E6FCFF' },
+      starfall:  { glow: 'rgba(192,108,255,0.40)', mid: '#7B34B8', main: '#C77DFF', hi: '#F5E1FF' },
+      blink:     { glow: 'rgba(77,166,255,0.38)', mid: '#235DA8', main: '#5BB2FF', hi: '#DCEEFF' },
+      volley:    { glow: 'rgba(76,217,100,0.36)', mid: '#257A3D', main: '#52E06B', hi: '#DCFFE0' },
+      windtrap:  { glow: 'rgba(46,196,182,0.36)', mid: '#1B7B78', main: '#3AD6C8', hi: '#D4FFF9' },
+      barrage:   { glow: 'rgba(168,224,53,0.36)', mid: '#63941C', main: '#B4EB42', hi: '#F3FFC4' },
+    }[id] || { glow: 'rgba(200,200,220,0.28)', mid: '#5A6275', main: '#A3AFC4', hi: '#FFFFFF' };
+
+    // Dark obsidian base
+    px(x, 0, 0, 32, 32, '#0A0E18');
+    px(x, 1, 1, 30, 30, '#121726');
+    // Subtle top sheen
+    px(x, 2, 2, 28, 1, 'rgba(255,255,255,0.06)');
+
+    // Ambient colored glow behind emblem
+    var grad = x.createRadialGradient(16, 16, 2, 16, 16, 13);
+    grad.addColorStop(0, pal.glow);
+    grad.addColorStop(1, 'rgba(18,23,38,0)');
+    x.fillStyle = grad;
+    x.fillRect(2, 2, 28, 28);
+
+    // Subtle metallic gold inner border with bevel
+    px(x, 2, 2, 28, 1, '#9E7B34');
+    px(x, 2, 2, 1, 28, '#9E7B34');
+    px(x, 2, 29, 28, 1, '#5E461A');
+    px(x, 29, 2, 1, 28, '#5E461A');
+    px(x, 2, 2, 2, 1, '#F2D27A');
+    px(x, 2, 2, 1, 2, '#F2D27A');
+    px(x, 28, 2, 2, 1, '#D4AF52');
+    px(x, 2, 28, 1, 2, '#D4AF52');
+    px(x, 28, 29, 2, 1, '#8C6B28');
+
+    var i, a, rx, ry;
     if (id === 'whirlwind') {
-      for (i = 0; i < 3; i++) {
-        x.beginPath();
-        x.arc(16, 16, 4 + i * 4, i * 2, i * 2 + 3.6);
-        x.stroke();
-      }
-    } else if (id === 'aegis') {
-      x.beginPath();
-      x.moveTo(8, 8);
-      x.lineTo(24, 8);
-      x.lineTo(24, 16);
-      x.lineTo(16, 26);
-      x.lineTo(8, 16);
-      x.closePath();
-      x.fill();
-      px(x, 11, 11, 10, 5, '#FFFFFF');
-      px(x, 14, 16, 4, 5, '#FFFFFF');
-    } else if (id === 'sunbreaker') {
-      for (i = 0; i < 8; i++) {
-        a = (i / 8) * Math.PI * 2;
-        px(x, Math.round(16 + Math.cos(a) * 9) - 2, Math.round(16 + Math.sin(a) * 9) - 2, 4, 4, '#2B2233');
-      }
-      px(x, 12, 12, 8, 8, '#FFFFFF');
-    } else if (id === 'frostnova') {
-      for (i = 0; i < 3; i++) {
-        a = (i / 3) * Math.PI;
-        x.beginPath();
-        x.moveTo(16 - Math.cos(a) * 11, 16 - Math.sin(a) * 11);
-        x.lineTo(16 + Math.cos(a) * 11, 16 + Math.sin(a) * 11);
-        x.stroke();
-      }
-      px(x, 14, 14, 4, 4, '#FFFFFF');
-    } else if (id === 'starfall') {
-      x.beginPath();
-      for (i = 0; i < 10; i++) {
-        a = (i / 10) * Math.PI * 2 - Math.PI / 2;
-        var r = i % 2 ? 5 : 11;
-        x.lineTo(16 + Math.cos(a) * r, 17 + Math.sin(a) * r);
-      }
-      x.closePath();
-      x.fill();
-      px(x, 14, 14, 3, 3, '#FFE066');
-    } else if (id === 'blink') {
-      x.beginPath();
-      x.arc(16, 16, 9, 0, Math.PI * 1.5);
-      x.stroke();
-      px(x, 20, 5, 6, 6, '#FFFFFF');
-    } else if (id === 'volley' || id === 'barrage') {
-      var n = id === 'volley' ? 3 : 4;
-      for (i = 0; i < n; i++) {
-        var off = (i - (n - 1) / 2) * 6;
-        x.beginPath();
-        if (id === 'volley') {
-          x.moveTo(8, 24);
-          x.lineTo(22 + off * 0.3, 8 + off);
-        } else {
-          x.moveTo(6, 10 + i * 5);
-          x.lineTo(24, 10 + i * 5);
+      // Twin glowing cyclone slash arcs
+      var arcs = [
+        { r: 9, start: -0.6, end: 2.0 },
+        { r: 9, start: 2.55, end: 5.15 },
+        { r: 5, start: 0.4, end: 3.1 },
+      ];
+      arcs.forEach(function (arc) {
+        for (i = 0; i <= 18; i++) {
+          a = arc.start + ((arc.end - arc.start) * i) / 18;
+          rx = Math.round(16 + Math.cos(a) * arc.r);
+          ry = Math.round(16 + Math.sin(a) * arc.r);
+          px(x, rx - 1, ry - 1, 3, 3, pal.mid);
         }
-        x.stroke();
+        for (i = 0; i <= 18; i++) {
+          a = arc.start + ((arc.end - arc.start) * i) / 18;
+          rx = Math.round(16 + Math.cos(a) * arc.r);
+          ry = Math.round(16 + Math.sin(a) * arc.r);
+          px(x, rx, ry, 2, 2, i > 11 ? pal.hi : pal.main);
+        }
+      });
+      px(x, 15, 15, 2, 2, pal.hi);
+    } else if (id === 'aegis') {
+      // Radiant kite shield with inner cross
+      var rows = [
+        [9, 14], [8, 16], [8, 16], [8, 16], [8, 16], [8, 16],
+        [9, 14], [9, 14], [10, 12], [11, 10], [12, 8], [13, 6], [14, 4], [15, 2],
+      ];
+      for (i = 0; i < rows.length; i++) {
+        px(x, rows[i][0], 8 + i, rows[i][1], 1, pal.mid);
       }
-      px(x, 22, 6, 4, 4, '#FFFFFF');
+      for (i = 1; i < rows.length - 1; i++) {
+        px(x, rows[i][0] + 1, 8 + i, Math.max(0, rows[i][1] - 2), 1, i < 6 ? pal.main : '#D6A22C');
+      }
+      // Shield rim & cross highlight
+      px(x, 10, 9, 12, 1, pal.hi);
+      px(x, 15, 10, 2, 10, pal.hi);
+      px(x, 11, 13, 10, 2, pal.hi);
+      px(x, 15, 13, 2, 2, '#FFFFFF');
+    } else if (id === 'sunbreaker') {
+      // Golden solar burst emblem
+      var rays = [
+        [15, 5, 2, 5], [15, 22, 2, 5], [5, 15, 5, 2], [22, 15, 5, 2],
+        [8, 8, 3, 3], [21, 8, 3, 3], [8, 21, 3, 3], [21, 21, 3, 3],
+      ];
+      rays.forEach(function (r) {
+        px(x, r[0], r[1], r[2], r[3], pal.mid);
+      });
+      px(x, 15, 6, 2, 4, pal.main);
+      px(x, 15, 22, 2, 4, pal.main);
+      px(x, 6, 15, 4, 2, pal.main);
+      px(x, 22, 15, 4, 2, pal.main);
+      px(x, 9, 9, 2, 2, pal.main);
+      px(x, 21, 9, 2, 2, pal.main);
+      px(x, 9, 21, 2, 2, pal.main);
+      px(x, 21, 21, 2, 2, pal.main);
+      px(x, 12, 12, 8, 8, pal.mid);
+      px(x, 13, 11, 6, 10, pal.main);
+      px(x, 11, 13, 10, 6, pal.main);
+      px(x, 13, 13, 6, 6, pal.hi);
+      px(x, 14, 14, 3, 3, '#FFFFFF');
+    } else if (id === 'frostnova') {
+      // Crisp 6-point pixel snowflake crystal
+      px(x, 15, 6, 2, 20, pal.mid);
+      px(x, 6, 15, 20, 2, pal.mid);
+      for (i = -7; i <= 7; i++) {
+        px(x, 15 + i, 15 + i, 2, 2, pal.mid);
+        px(x, 15 + i, 15 - i, 2, 2, pal.mid);
+      }
+      px(x, 15, 7, 2, 18, pal.main);
+      px(x, 7, 15, 18, 2, pal.main);
+      for (i = -6; i <= 6; i++) {
+        px(x, 15 + i, 15 + i, 1, 1, pal.main);
+        px(x, 15 + i, 15 - i, 1, 1, pal.main);
+      }
+      // Crystal tips
+      px(x, 13, 8, 2, 2, pal.hi); px(x, 17, 8, 2, 2, pal.hi);
+      px(x, 13, 22, 2, 2, pal.hi); px(x, 17, 22, 2, 2, pal.hi);
+      px(x, 8, 13, 2, 2, pal.hi); px(x, 8, 17, 2, 2, pal.hi);
+      px(x, 22, 13, 2, 2, pal.hi); px(x, 22, 17, 2, 2, pal.hi);
+      px(x, 14, 14, 4, 4, pal.hi);
+      px(x, 15, 15, 2, 2, '#FFFFFF');
+    } else if (id === 'starfall') {
+      // Falling arcane comet star with tail
+      for (i = 0; i < 9; i++) {
+        px(x, 7 + i, 7 + i, 3, 3, i < 3 ? pal.mid : pal.main);
+      }
+      px(x, 11, 7, 2, 2, pal.hi);
+      px(x, 7, 11, 2, 2, pal.mid);
+      // 4-point star head
+      px(x, 18, 10, 2, 16, pal.mid);
+      px(x, 11, 17, 16, 2, pal.mid);
+      px(x, 18, 12, 2, 12, pal.main);
+      px(x, 13, 17, 12, 2, pal.main);
+      px(x, 16, 15, 6, 6, pal.main);
+      px(x, 17, 16, 4, 4, pal.hi);
+      px(x, 18, 17, 2, 2, '#FFFFFF');
+      px(x, 8, 22, 2, 2, pal.hi);
+      px(x, 23, 8, 2, 2, pal.hi);
+    } else if (id === 'blink') {
+      // Astral warp ring + teleport diamond spark
+      for (i = 0; i < 20; i++) {
+        a = -0.3 + (i / 20) * Math.PI * 1.45;
+        rx = Math.round(16 + Math.cos(a) * 8);
+        ry = Math.round(16 + Math.sin(a) * 8);
+        px(x, rx - 1, ry - 1, 2, 2, i > 12 ? pal.hi : pal.main);
+      }
+      px(x, 10, 21, 3, 3, pal.mid);
+      px(x, 7, 23, 2, 2, pal.main);
+      // Target spark top-right
+      px(x, 21, 6, 2, 9, pal.main);
+      px(x, 17, 10, 10, 2, pal.main);
+      px(x, 20, 9, 4, 4, pal.hi);
+      px(x, 21, 10, 2, 2, '#FFFFFF');
+    } else if (id === 'volley') {
+      // Fan of 3 emerald pixel arrows shooting up-right
+      var arrows = [
+        [7, 21, 10, -1],
+        [7, 23, 10, 0],
+        [9, 23, 10, 1],
+      ];
+      arrows.forEach(function (ar, idx) {
+        for (i = 0; i < 11; i++) {
+          var ax = ar[0] + i + (idx === 2 ? Math.floor(i * 0.2) : idx === 0 ? -Math.floor(i * 0.1) : 0);
+          var ay = ar[1] - i - (idx === 0 ? Math.floor(i * 0.2) : idx === 2 ? -Math.floor(i * 0.1) : 0);
+          px(x, ax, ay, 2, 2, i > 8 ? pal.hi : pal.main);
+        }
+      });
+      // Arrowheads
+      px(x, 14, 7, 4, 2, pal.hi); px(x, 16, 7, 2, 4, pal.hi);
+      px(x, 19, 9, 4, 2, pal.hi); px(x, 21, 9, 2, 4, pal.hi);
+      px(x, 22, 13, 4, 2, pal.hi); px(x, 24, 13, 2, 4, pal.hi);
+      // Subtle glow fletching
+      px(x, 6, 22, 3, 2, pal.mid);
+      px(x, 8, 24, 3, 2, pal.mid);
     } else if (id === 'windtrap') {
-      for (i = 0; i < 4; i++) px(x, 8 + i * 2, 8 + i * 4, 16 - i * 4, 3, '#2B2233');
-      px(x, 15, 24, 3, 3, '#FFFFFF');
+      // Swirling teal wind vortex / funnel trap
+      var bands = [
+        [7, 8, 18, 2],
+        [9, 12, 14, 2],
+        [11, 16, 10, 2],
+        [13, 20, 6, 2],
+      ];
+      bands.forEach(function (b, idx) {
+        px(x, b[0], b[1] + 1, b[2], b[3], pal.mid);
+        px(x, b[0], b[1], b[2], b[3], idx % 2 === 0 ? pal.main : pal.hi);
+      });
+      px(x, 14, 23, 4, 2, pal.main);
+      px(x, 15, 25, 2, 2, pal.hi);
+      // Floating wind sparks
+      px(x, 6, 11, 2, 2, pal.hi);
+      px(x, 24, 14, 2, 2, pal.main);
+      px(x, 8, 19, 2, 2, pal.mid);
+    } else if (id === 'barrage') {
+      // Rapid horizontal electric lime bolts
+      var bolts = [
+        [6, 9, 15],
+        [8, 14, 16],
+        [5, 19, 14],
+        [10, 23, 13],
+      ];
+      bolts.forEach(function (b) {
+        px(x, b[0], b[1] + 1, b[2], 2, pal.mid);
+        px(x, b[0], b[1], b[2], 2, pal.main);
+        px(x, b[0] + b[2] - 4, b[1], 4, 2, pal.hi);
+        px(x, b[0] + b[2] - 2, b[1] - 1, 2, 4, pal.hi);
+      });
     }
+
     iconCache[id] = c.toDataURL();
     return iconCache[id];
   }
