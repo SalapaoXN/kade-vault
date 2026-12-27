@@ -172,6 +172,9 @@
     G.particles = [];
     G.floaters = [];
     G.drops = [];
+    G.props = (G.map.branchEnds || []).map(function (be) {
+      return { kind: be.kind, x: be.x, y: be.y, r: 9, opened: false };
+    });
     G.timers = [];
     G.npcs = [];
     G.wanderers = [];
@@ -179,6 +182,8 @@
     G.boss = null;
     G.bossTimer = 0;
     G.spawnTimer = 2;
+    G.streak = 0;
+    G.streakT = 0;
     el.boss.classList.add('is-hidden');
 
     var sp = zoneId === 'town' && fromPortal ? G.map.portalSpawn : G.map.spawn;
@@ -267,6 +272,8 @@
 
   function onDeath() {
     G.dead = true;
+    G.streak = 0;
+    G.streakT = 0;
     clearInput();
     var lost = Math.floor(G.save.gold * 0.1);
     G.save.gold -= lost;
@@ -287,6 +294,14 @@
         best = { kind: 'npc', target: n, label: 'คุยกับ ' + n.name };
       }
     });
+    (G.props || []).forEach(function (pr) {
+      if (pr.opened) return;
+      var d = Math.hypot(p.x - pr.x, p.y - pr.y);
+      if (d < 26 && d < bd) {
+        bd = d;
+        best = { kind: 'prop', target: pr, label: pr.kind === 'aether' ? 'เก็บผลึกอีเธอร์' : 'เปิดหีบสมบัติ' };
+      }
+    });
     (G.map.pads || []).forEach(function (pad) {
       var d = Math.hypot(p.x - pad.x, p.y - pad.y);
       if (d < 24 && d < bd) {
@@ -300,6 +315,10 @@
   function doInteract() {
     var it = G.interact;
     if (!it) return;
+    if (it.kind === 'prop') {
+      H.openProp(it.target);
+      return;
+    }
     A.play('click');
     if (it.kind === 'pad') {
       if (it.target.kind === 'return') enterZone('town', true);
@@ -709,10 +728,33 @@
       el.hint.classList.remove('is-hidden');
       el.hintText.textContent = G.interact.label;
       el.tInteract.classList.remove('is-hidden');
-      el.tInteract.textContent = G.interact.kind === 'pad' ? (G.interact.target.kind === 'return' ? 'กลับเมือง' : 'วาร์ป') : 'คุย';
+      el.tInteract.textContent =
+        G.interact.kind === 'pad'
+          ? G.interact.target.kind === 'return' ? 'กลับเมือง' : 'วาร์ป'
+          : G.interact.kind === 'prop'
+          ? G.interact.target.kind === 'aether' ? 'เก็บ' : 'เปิด'
+          : 'คุย';
     } else {
       el.hint.classList.add('is-hidden');
       el.tInteract.classList.add('is-hidden');
+    }
+    var walletEl = el.gold && el.gold.parentNode && el.gold.parentNode.parentNode;
+    if (walletEl) {
+      var streakEl = document.getElementById('sh-streak');
+      var st = G.streak || 0;
+      if (st >= 2 && G.zoneId !== 'town') {
+        if (!streakEl) {
+          streakEl = document.createElement('span');
+          streakEl.id = 'sh-streak';
+          streakEl.className = 'sh-chip';
+          walletEl.appendChild(streakEl);
+        }
+        var bonus = st >= 10 ? ' +30%' : st >= 5 ? ' +15%' : '';
+        streakEl.textContent = '🔥 x' + st + bonus;
+        streakEl.style.background = st >= 10 ? '#FF9A3D' : st >= 5 ? '#F5C542' : '#FFE9A8';
+      } else if (streakEl && streakEl.parentNode) {
+        streakEl.parentNode.removeChild(streakEl);
+      }
     }
   }
 
@@ -1278,6 +1320,7 @@
     var list = [];
     if (G.mode === 'play' && G.player) list.push({ y: G.player.y, kind: 'player', o: G.player });
     G.npcs.forEach(function (n) { list.push({ y: n.y, kind: 'npc', o: n }); });
+    (G.props || []).forEach(function (pr) { list.push({ y: pr.y, kind: 'prop', o: pr }); });
     G.wanderers.forEach(function (w) { list.push({ y: w.y, kind: 'wand', o: w }); });
     G.companions.forEach(function (c) { list.push({ y: c.y, kind: 'comp', o: c }); });
     G.enemies.forEach(function (e) { if (!e.hidden) list.push({ y: e.y, kind: e.kind, o: e }); });
@@ -1285,7 +1328,65 @@
 
     list.forEach(function (item) {
       var o = item.o;
-      if (item.kind === 'player') {
+      if (item.kind === 'prop') {
+        var px0 = Math.round(o.x);
+        var py0 = Math.round(o.y);
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.beginPath();
+        ctx.ellipse(px0, py0 + 1, 7, 2.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (o.kind === 'aether') {
+          if (o.opened) {
+            ctx.fillStyle = '#2B2233';
+            ctx.fillRect(px0 - 5, py0 - 3, 4, 3);
+            ctx.fillRect(px0 + 1, py0 - 2, 4, 2);
+            ctx.fillStyle = '#7FE3F0';
+            ctx.fillRect(px0 - 4, py0 - 2, 2, 1);
+            ctx.fillRect(px0 + 2, py0 - 1, 2, 1);
+          } else {
+            var glow = 0.25 + 0.15 * Math.sin(G.time * 6 + px0);
+            ctx.fillStyle = 'rgba(127,227,240,' + glow + ')';
+            ctx.beginPath();
+            ctx.arc(px0, py0 - 8, 10, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#2B2233';
+            ctx.fillRect(px0 - 4, py0 - 15, 8, 15);
+            ctx.fillRect(px0 - 7, py0 - 9, 4, 9);
+            ctx.fillRect(px0 + 3, py0 - 10, 4, 10);
+            ctx.fillStyle = '#7FE3F0';
+            ctx.fillRect(px0 - 3, py0 - 14, 6, 13);
+            ctx.fillRect(px0 - 6, py0 - 8, 2, 7);
+            ctx.fillRect(px0 + 4, py0 - 9, 2, 8);
+            ctx.fillStyle = '#E9FDFF';
+            ctx.fillRect(px0 - 2, py0 - 13, 2, 7);
+          }
+        } else {
+          // Treasure chest
+          if (o.opened) {
+            ctx.fillStyle = '#2B2233';
+            ctx.fillRect(px0 - 7, py0 - 9, 14, 9);
+            ctx.fillStyle = '#6B4A2B';
+            ctx.fillRect(px0 - 6, py0 - 6, 12, 5);
+            ctx.fillStyle = '#3B2818';
+            ctx.fillRect(px0 - 5, py0 - 8, 10, 3);
+          } else {
+            var cGlow = 0.22 + 0.14 * Math.sin(G.time * 5 + py0);
+            ctx.fillStyle = 'rgba(255,210,63,' + cGlow + ')';
+            ctx.beginPath();
+            ctx.arc(px0, py0 - 5, 10, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#2B2233';
+            ctx.fillRect(px0 - 7, py0 - 11, 14, 11);
+            ctx.fillStyle = '#A86E38';
+            ctx.fillRect(px0 - 6, py0 - 10, 12, 9);
+            ctx.fillStyle = '#FFD23F';
+            ctx.fillRect(px0 - 6, py0 - 6, 12, 2);
+            ctx.fillRect(px0 - 2, py0 - 7, 4, 4);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(px0 - 5, py0 - 9, 3, 1);
+          }
+        }
+      } else if (item.kind === 'player') {
         var spr = S.get('hero:' + G.save.classId, o.moving && Math.floor(o.walkT) % 2, o.face < 0, o.flash > 0);
         ctx.fillStyle = 'rgba(0,0,0,0.28)';
         ctx.beginPath();
@@ -1335,7 +1436,28 @@
         ctx.beginPath();
         ctx.ellipse(o.x, o.y + 1, o.r, o.r * 0.42, 0, 0, Math.PI * 2);
         ctx.fill();
+        if (o.elite) {
+          ctx.save();
+          ctx.strokeStyle = '#FFD23F';
+          ctx.lineWidth = 1.6;
+          ctx.globalAlpha = 0.7 + 0.3 * Math.sin(G.time * 8 + o.x);
+          ctx.beginPath();
+          ctx.ellipse(o.x, o.y + 1, o.r + 3, (o.r + 3) * 0.48, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
         ctx.drawImage(sp3, Math.round(o.x - w / 2), Math.round(o.y - w + 1 - hop), w, w);
+        if (o.elite) {
+          var crx = Math.round(o.x);
+          var cry = Math.round(o.y - w - 3 - hop);
+          ctx.fillStyle = '#2B2233';
+          ctx.fillRect(crx - 4, cry - 2, 8, 4);
+          ctx.fillStyle = '#FFD23F';
+          ctx.fillRect(crx - 3, cry - 1, 6, 2);
+          ctx.fillRect(crx - 3, cry - 2, 1, 1);
+          ctx.fillRect(crx, cry - 2, 1, 1);
+          ctx.fillRect(crx + 2, cry - 2, 1, 1);
+        }
         if (o.slow > 0) {
           ctx.strokeStyle = '#7FE3F0';
           ctx.lineWidth = 1;
@@ -1504,6 +1626,80 @@
       ctx.fillText(fl.text, pt.x, pt.y);
       ctx.restore();
     });
+
+    // off-screen waypoint indicators (Boss Altar & Return Portal)
+    if (G.zoneId !== 'town') {
+      var marginL = 32 * view.dpr;
+      var marginR = 32 * view.dpr;
+      var marginT = 84 * view.dpr;
+      var marginB = (G.touch ? 116 : 86) * view.dpr;
+      var midX = view.w / 2;
+      var midY = view.h / 2;
+      var halfW = Math.max(40, (view.w - marginL - marginR) / 2);
+      var halfH = Math.max(40, (view.h - marginT - marginB) / 2);
+      var boxCx = marginL + halfW;
+      var boxCy = marginT + halfH;
+
+      var drawWaypoint = function (wx, wy, label, bg, fg) {
+        var pt = toScreen(wx, wy);
+        if (pt.x >= 20 * view.dpr && pt.x <= view.w - 20 * view.dpr && pt.y >= 20 * view.dpr && pt.y <= view.h - 20 * view.dpr) {
+          return;
+        }
+        var dx = pt.x - midX;
+        var dy = pt.y - midY;
+        var ang = Math.atan2(dy, dx);
+        var sx = Math.abs(dx) > 0.001 ? halfW / Math.abs(dx) : 9999;
+        var sy = Math.abs(dy) > 0.001 ? halfH / Math.abs(dy) : 9999;
+        var t = Math.min(sx, sy);
+        var ix = boxCx + dx * t;
+        var iy = boxCy + dy * t;
+        var r = 13 * view.dpr;
+
+        ctx.save();
+        // directional triangle
+        ctx.translate(ix, iy);
+        ctx.save();
+        ctx.rotate(ang);
+        ctx.fillStyle = '#2B2233';
+        ctx.beginPath();
+        ctx.moveTo(r + 7 * view.dpr, 0);
+        ctx.lineTo(r - 2 * view.dpr, -6 * view.dpr);
+        ctx.lineTo(r - 2 * view.dpr, 6 * view.dpr);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.moveTo(r + 4 * view.dpr, 0);
+        ctx.lineTo(r - 1 * view.dpr, -3.5 * view.dpr);
+        ctx.lineTo(r - 1 * view.dpr, 3.5 * view.dpr);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // crisp pill badge
+        ctx.font = '700 ' + Math.round(9 * view.dpr) + 'px "Pixelify Sans", Kanit, sans-serif';
+        var tw = ctx.measureText(label).width + 8 * view.dpr;
+        var th = 14 * view.dpr;
+        ctx.fillStyle = bg;
+        ctx.fillRect(-tw / 2, -th / 2, tw, th);
+        ctx.strokeStyle = '#2B2233';
+        ctx.lineWidth = Math.max(1.5, view.dpr);
+        ctx.strokeRect(-tw / 2, -th / 2, tw, th);
+        ctx.fillStyle = fg;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, 0, 0.5 * view.dpr);
+        ctx.restore();
+      };
+
+      if (G.map.altar) {
+        drawWaypoint(G.map.altar.x, G.map.altar.y, 'BOSS', '#E6482E', '#FFFFFF');
+      }
+      var retPad = (G.map.pads || []).filter(function (pd) { return pd.kind === 'return'; })[0];
+      if (retPad) {
+        drawWaypoint(retPad.x, retPad.y, 'TOWN', '#7FE3F0', '#2B2233');
+      }
+    }
   }
 
   // ---------- main loop ----------

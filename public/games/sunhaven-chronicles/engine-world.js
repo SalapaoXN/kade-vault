@@ -82,6 +82,8 @@
     p.iframes = 0.4;
     p.flash = 0.15;
     p.lastHurt = G.time;
+    G.streak = 0;
+    G.streakT = 0;
     floater(p.x, p.y - 18, '-' + dmg, '#FF5A5A');
     A.play('hurt');
     G.shake = Math.max(G.shake, 3);
@@ -384,6 +386,10 @@
       p.comboT -= dt;
       if (p.comboT <= 0) p.combo = 0;
     }
+    if (G.streakT > 0) {
+      G.streakT -= dt;
+      if (G.streakT <= 0) G.streak = 0;
+    }
     for (var i = 0; i < 3; i++) p.skillCd[i] -= dt;
 
     // regen
@@ -499,13 +505,16 @@
     var def = D.MONSTERS[id];
     var z = D.ZONES[G.zoneId];
     var mult = z.mult || 1;
+    var elite = !!(opts && opts.elite);
+    var hpVal = Math.round(def.hp * mult * (elite ? 2.2 : 1));
     var e = {
-      kind: 'mon', id: id, def: def, x: x, y: y, r: def.radius,
-      hp: Math.round(def.hp * mult), maxHp: Math.round(def.hp * mult), atk: def.atk * mult, speed: def.speed,
+      kind: 'mon', id: id, def: def, x: x, y: y, r: elite ? Math.round(def.radius * 1.25) : def.radius,
+      hp: hpVal, maxHp: hpVal, atk: def.atk * mult * (elite ? 1.35 : 1), speed: def.speed,
       ai: def.ai, st: 'idle', t: rand(0.2, 1.2), cd: rand(0.6, 1.6), vx: 0, vy: 0, slow: 0, stun: 0, flash: 0, face: 1,
-      homeX: x, homeY: y, aggro: !!(opts && opts.aggro), contactCd: 0, exp: Math.round(def.exp * mult), mult: mult,
+      homeX: x, homeY: y, aggro: !!(opts && opts.aggro), contactCd: 0, exp: Math.round(def.exp * mult * (elite ? 2.5 : 1)), mult: mult,
       sprite: 'mon:' + def.sprite + (def.tint ? ':' + def.tint : ''), bob: rand(0, 6), wx: x, wy: y, wt: 0,
       minion: !!(opts && opts.minion), spawnT: 0.4,
+      elite: elite, scale: elite ? 1.35 : 1,
     };
     G.enemies.push(e);
     return e;
@@ -519,7 +528,7 @@
     z.monsters.forEach(function (m) {
       for (var i = 0; i < m[1]; i++) bag.push(m[0]);
     });
-    spawnEnemy(pick(bag), pt.x, pt.y);
+    spawnEnemy(pick(bag), pt.x, pt.y, { elite: Math.random() < 0.1 });
   }
 
   function enemyTarget(e) {
@@ -720,18 +729,50 @@
   function killEnemy(e, rewarded) {
     if (e.dead) return;
     e.dead = true;
-    particles(e.x, e.y - 6, e.kind === 'boss' ? '#FFD23F' : '#FFFFFF', e.kind === 'boss' ? 60 : 12, e.kind === 'boss' ? 160 : 90, 0.6, e.kind === 'boss' ? 3 : 2);
+    particles(e.x, e.y - 6, e.kind === 'boss' || e.elite ? '#FFD23F' : '#FFFFFF', e.kind === 'boss' ? 60 : e.elite ? 24 : 12, e.kind === 'boss' ? 160 : 90, 0.6, e.kind === 'boss' ? 3 : 2);
     A.play('enemyDie');
     if (e.kind === 'boss') return H.onBossDefeated(e);
     if (!rewarded) return;
-    gainExp(e.exp);
-    var g = randi(e.def.gold[0], e.def.gold[1]) * e.mult;
+    G.streak = (G.streak || 0) + 1;
+    G.streakT = 10;
+    var streakMult = G.streak >= 10 ? 1.3 : G.streak >= 5 ? 1.15 : 1;
+    gainExp(Math.round(e.exp * streakMult));
+    var g = randi(e.def.gold[0], e.def.gold[1]) * e.mult * (e.elite ? 2.5 : 1) * streakMult;
     var coins = g > 20 ? 3 : g > 8 ? 2 : 1;
     for (var i = 0; i < coins; i++) dropLoot(e.x, e.y, 'gold', Math.max(1, Math.round(g / coins)));
-    if (Math.random() < 0.07 * (e.mult > 2 ? 1.6 : 1)) dropLoot(e.x, e.y, 'shard', 1);
+    if (e.elite) {
+      dropLoot(e.x, e.y, 'shard', 1);
+      floater(e.x, e.y - 26, 'ELITE!', '#FFD23F', true);
+    } else if (Math.random() < 0.07 * (e.mult > 2 ? 1.6 : 1)) dropLoot(e.x, e.y, 'shard', 1);
     if (Math.random() < 0.035) dropLoot(e.x, e.y, 'potion', 1);
     G.save.totalKills = (G.save.totalKills || 0) + 1;
     H.questProgress(e.id, G.zoneId, false);
+  }
+
+  function openProp(pr) {
+    if (!pr || pr.opened) return;
+    pr.opened = true;
+    var z = D.ZONES[G.zoneId] || { mult: 1 };
+    var mult = z.mult || 1;
+    if (pr.kind === 'aether') {
+      A.play('forgeOk');
+      particles(pr.x, pr.y - 6, '#7FE3F0', 22, 110, 0.55, 2.5);
+      effect({ type: 'ring', x: pr.x, y: pr.y - 4, r: 28, life: 0.35, color: '#7FE3F0' });
+      var shards = randi(1, 2);
+      for (var i = 0; i < shards; i++) dropLoot(pr.x, pr.y, 'shard', 1);
+      dropLoot(pr.x, pr.y, 'gold', Math.round(randi(14, 24) * mult));
+      floater(pr.x, pr.y - 20, '+' + shards + ' Shard', '#7FE3F0', true);
+    } else {
+      A.play('quest');
+      particles(pr.x, pr.y - 6, '#FFD23F', 24, 110, 0.55, 2.5);
+      effect({ type: 'ring', x: pr.x, y: pr.y - 4, r: 26, life: 0.35, color: '#FFD23F' });
+      var gTotal = Math.round(randi(28, 48) * mult);
+      for (var j = 0; j < 4; j++) dropLoot(pr.x, pr.y, 'gold', Math.max(1, Math.round(gTotal / 4)));
+      if (Math.random() < 0.6) dropLoot(pr.x, pr.y, 'shard', 1);
+      if (Math.random() < 0.4) dropLoot(pr.x, pr.y, 'potion', 1);
+      floater(pr.x, pr.y - 20, 'TREASURE!', '#FFD23F', true);
+    }
+    H.persist();
   }
 
   // ---------- boss ----------
@@ -1267,7 +1308,7 @@
     makePlayer: makePlayer, updatePlayer: updatePlayer, hurtPlayer: hurtPlayer, damageEnemy: damageEnemy,
     spawnEnemy: spawnEnemy, spawnZoneEnemy: spawnZoneEnemy, updateEnemy: updateEnemy, separate: separate,
     spawnBoss: spawnBoss, updateBoss: updateBoss, updateHazards: updateHazards, updateProjectiles: updateProjectiles,
-    updateTraps: updateTraps, updateDrops: updateDrops, dropLoot: dropLoot,
+    updateTraps: updateTraps, updateDrops: updateDrops, dropLoot: dropLoot, openProp: openProp,
     makeCompanion: makeCompanion, updateCompanion: updateCompanion, makeWanderer: makeWanderer, updateWanderer: updateWanderer,
     gainExp: gainExp, nearestEnemy: nearestEnemy, castSkill: castSkill,
   });

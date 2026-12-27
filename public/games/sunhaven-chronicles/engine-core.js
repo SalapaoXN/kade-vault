@@ -402,15 +402,23 @@
       for (x = px - 1; x <= px + 1; x++) setTile(m, x, y, 1);
     }
     // side branches
+    m.branchEnds = [];
     for (i = 0; i < 3; i++) {
       var by = 14 + i * 10;
       var dir = i % 2 ? 1 : -1;
       var bx = pathCenters[by] || cx;
+      var endX = bx;
       for (x = 0; x < 14; x++) {
-        var tx = bx + dir * x;
+        var tx = clamp(bx + dir * x, 3, m.w - 4);
         setTile(m, tx, by, 1);
         setTile(m, tx, by + 1, 1);
+        endX = tx;
       }
+      m.branchEnds.push({
+        x: endX * T + T / 2,
+        y: (by + 1) * T,
+        kind: i === 1 ? 'aether' : 'chest',
+      });
     }
     // arena
     var ar = { x: cx, y: 9, rx: 9, ry: 6 };
