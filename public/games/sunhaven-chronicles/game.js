@@ -632,17 +632,32 @@
   });
 
   // ---------- HUD ----------
+  var skillSlots = Array.prototype.map.call(document.querySelectorAll('[data-skill]'), function (node) {
+    return {
+      node: node,
+      index: Number(node.getAttribute('data-skill')),
+      cdEl: node.querySelector('.sh-cd'),
+    };
+  });
+  var dashCdEls = [
+    document.querySelector('.sh-slot--dash .sh-cd'),
+    document.querySelector('#sh-t-dash .sh-cd'),
+  ];
+  var potionCdEls = [
+    document.querySelector('.sh-slot--potion .sh-cd'),
+    document.querySelector('#sh-t-potion .sh-cd'),
+  ];
+
   function updateSkillIcons() {
     if (!G.save) return;
     var cls = D.CLASSES[G.save.classId];
     el.portrait.src = S.portraitURL('hero:' + G.save.classId);
-    document.querySelectorAll('[data-skill]').forEach(function (node) {
-      var i = Number(node.getAttribute('data-skill'));
-      var id = cls.skills[i];
+    skillSlots.forEach(function (slot) {
+      var id = cls.skills[slot.index];
       var sk = D.SKILLS[id];
-      var img = node.querySelector('img');
+      var img = slot.node.querySelector('img');
       if (img) img.src = S.skillIcon(id);
-      var lk = node.querySelector('.sh-lock');
+      var lk = slot.node.querySelector('.sh-lock');
       if (lk) lk.textContent = 'Lv.' + sk.unlock;
     });
   }
@@ -667,25 +682,25 @@
     el.cp.textContent = fmt(d.power);
     el.potionCount.textContent = s.potions;
     el.tPotionCount.textContent = s.potions;
-    el.charDot.classList.toggle('is-hidden', H.statPointsAvail() <= 0 && H.skillPointsAvail() <= 0);
+    el.charDot.classList.toggle('is-hidden', H.statPointsAvail() <= 0 && !H.hasUpgradeableSkill());
 
     var cls = D.CLASSES[s.classId];
-    document.querySelectorAll('[data-skill]').forEach(function (node) {
-      var i = Number(node.getAttribute('data-skill'));
+    skillSlots.forEach(function (slot) {
+      var i = slot.index;
       var id = cls.skills[i];
       var sk = D.SKILLS[id];
       var rank = s.skillRanks[s.classId][id] || 0;
-      node.classList.toggle('is-locked', rank <= 0);
-      node.classList.toggle('is-nomp', rank > 0 && p.mp < sk.mp);
+      slot.node.classList.toggle('is-locked', rank <= 0);
+      slot.node.classList.toggle('is-nomp', rank > 0 && p.mp < sk.mp);
       var maxCd = D.skillRankCd(sk.cd, Math.max(1, rank));
-      var cdEl = node.querySelector('.sh-cd');
-      if (cdEl) cdEl.style.height = clamp((p.skillCd[i] / maxCd) * 100, 0, 100) + '%';
+      if (slot.cdEl) slot.cdEl.style.height = clamp((p.skillCd[i] / maxCd) * 100, 0, 100) + '%';
     });
-    var dashPct = clamp((p.dashCd / 0.85) * 100, 0, 100) + '%';
-    var d1 = document.querySelector('.sh-slot--dash .sh-cd');
-    var d2 = document.querySelector('#sh-t-dash .sh-cd');
-    if (d1) d1.style.height = dashPct;
-    if (d2) d2.style.height = dashPct;
+    var dashPct = clamp((p.dashCd / Math.max(0.55, 0.9 - G.d.stats.agi * 0.004)) * 100, 0, 100) + '%';
+    if (dashCdEls[0]) dashCdEls[0].style.height = dashPct;
+    if (dashCdEls[1]) dashCdEls[1].style.height = dashPct;
+    var potionPct = clamp((p.potionCd / 1.2) * 100, 0, 100) + '%';
+    if (potionCdEls[0]) potionCdEls[0].style.height = potionPct;
+    if (potionCdEls[1]) potionCdEls[1].style.height = potionPct;
 
     if (G.boss) {
       el.bossFill.style.width = clamp((G.boss.hp / G.boss.maxHp) * 100, 0, 100) + '%';
@@ -787,7 +802,7 @@
   document.getElementById('sh-btn-char').addEventListener('click', function () {
     A.play('click');
     if (G.modal && G.modal.type === 'char') closeModal();
-    else openModal('char', H.statPointsAvail() > 0 ? 'stats' : H.skillPointsAvail() > 0 ? 'skills' : 'stats');
+    else openModal('char', H.statPointsAvail() > 0 ? 'stats' : H.hasUpgradeableSkill() ? 'skills' : 'stats');
   });
   document.getElementById('sh-btn-quest').addEventListener('click', function () {
     A.play('click');
