@@ -485,10 +485,48 @@
     return false;
   }
   function moveEntity(e, dx, dy) {
-    if (dx && !blocked(e.x + dx, e.y, e.r)) e.x += dx;
-    else if (dx) e.hitWall = true;
-    if (dy && !blocked(e.x, e.y + dy, e.r)) e.y += dy;
-    else if (dy) e.hitWall = true;
+    var nudge = e === G.player || e.kind === 'comp';
+    var off, s;
+    if (dx) {
+      if (!blocked(e.x + dx, e.y, e.r)) e.x += dx;
+      else {
+        e.hitWall = true;
+        if (nudge) {
+          for (off = 1; off <= 4; off++) {
+            if ((!dy || dy > 0) && !blocked(e.x + dx, e.y + off, e.r)) {
+              s = Math.min(Math.abs(dx), off);
+              if (!blocked(e.x, e.y + s, e.r)) e.y += s;
+              break;
+            }
+            if ((!dy || dy < 0) && !blocked(e.x + dx, e.y - off, e.r)) {
+              s = Math.min(Math.abs(dx), off);
+              if (!blocked(e.x, e.y - s, e.r)) e.y -= s;
+              break;
+            }
+          }
+        }
+      }
+    }
+    if (dy) {
+      if (!blocked(e.x, e.y + dy, e.r)) e.y += dy;
+      else {
+        e.hitWall = true;
+        if (nudge) {
+          for (off = 1; off <= 4; off++) {
+            if ((!dx || dx > 0) && !blocked(e.x + off, e.y + dy, e.r)) {
+              s = Math.min(Math.abs(dy), off);
+              if (!blocked(e.x + s, e.y, e.r)) e.x += s;
+              break;
+            }
+            if ((!dx || dx < 0) && !blocked(e.x - off, e.y + dy, e.r)) {
+              s = Math.min(Math.abs(dy), off);
+              if (!blocked(e.x - s, e.y, e.r)) e.x -= s;
+              break;
+            }
+          }
+        }
+      }
+    }
   }
   function projBlocked(px, py) {
     var m = G.map;

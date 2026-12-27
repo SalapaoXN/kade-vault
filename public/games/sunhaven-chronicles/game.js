@@ -1225,6 +1225,55 @@
       }
     });
 
+    // charger enemy ground telegraphs
+    G.enemies.forEach(function (e) {
+      if (e.dead || e.hidden || e.ai !== 'charger' || e.st !== 'wind') return;
+      var len = e.speed * 4.4 * 0.5;
+      var w = e.r * 2 + 2;
+      var pulse = 0.25 + 0.15 * Math.sin(G.time * 24);
+      ctx.save();
+      ctx.translate(e.x, e.y - 2);
+      ctx.rotate(e.ca);
+      ctx.fillStyle = 'rgba(230,72,46,' + pulse + ')';
+      ctx.fillRect(0, -w / 2, len, w);
+      ctx.strokeStyle = '#E6482E';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(0, -w / 2, len, w);
+      ctx.restore();
+    });
+
+    // auto-aim target reticle under locked enemy
+    if (G.mode === 'play' && G.player && G.zoneId !== 'town') {
+      var lock = H.nearestEnemy(G.player, 150);
+      if (lock) {
+        var autoMode = G.touch || !G.input.mouse.active;
+        var aimedAtLock =
+          autoMode ||
+          H.angDiff(Math.atan2(lock.y - 4 - (G.player.y - 6), lock.x - G.player.x), G.player.aim) < 0.45;
+        if (aimedAtLock) {
+          var rr = lock.r + 3 + Math.sin(G.time * 10) * 1;
+          var rx = Math.round(lock.x);
+          var ry = Math.round(lock.y + 1);
+          ctx.save();
+          ctx.strokeStyle = '#2B2233';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.ellipse(rx, ry, rr, rr * 0.48, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = '#FFD23F';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.ellipse(rx, ry, rr, rr * 0.48, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          // crisp pixel corner ticks
+          ctx.fillStyle = '#FFD23F';
+          ctx.fillRect(Math.round(rx - rr - 2), ry - 1, 2, 2);
+          ctx.fillRect(Math.round(rx + rr), ry - 1, 2, 2);
+          ctx.restore();
+        }
+      }
+    }
+
     // Y-sorted actors
     var list = [];
     if (G.mode === 'play' && G.player) list.push({ y: G.player.y, kind: 'player', o: G.player });
@@ -1297,6 +1346,16 @@
           ctx.fillRect(Math.round(o.x - 3 + Math.cos(G.time * 10) * 4), Math.round(o.y - w - 2), 2, 2);
           ctx.fillRect(Math.round(o.x + 1 - Math.cos(G.time * 10) * 4), Math.round(o.y - w - 2), 2, 2);
         }
+        if (o.kind === 'mon' && o.ai === 'charger' && o.st === 'wind') {
+          var wy = Math.round(o.y - w - 8 + Math.sin(G.time * 24) * 1.5);
+          ctx.fillStyle = '#2B2233';
+          ctx.fillRect(Math.round(o.x - 3), wy - 1, 6, 9);
+          ctx.fillStyle = '#E6482E';
+          ctx.fillRect(Math.round(o.x - 2), wy, 4, 7);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(Math.round(o.x - 1), wy + 1, 2, 3);
+          ctx.fillRect(Math.round(o.x - 1), wy + 5, 2, 1);
+        }
         if (o.kind === 'mon' && o.hp < o.maxHp) {
           var bw = 16;
           ctx.fillStyle = '#2B2233';
@@ -1352,9 +1411,13 @@
       var p = ef.t / ef.life;
       ctx.save();
       ctx.globalAlpha = 1 - p;
-      if (ef.type === 'slash') {
+      if (ef.type === 'afterimage') {
+        ctx.globalAlpha = (1 - p) * 0.55;
+        var gspr = S.get(ef.sprite, ef.frame, ef.flip, true);
+        ctx.drawImage(gspr, Math.round(ef.x - 8), Math.round(ef.y - 15));
+      } else if (ef.type === 'slash') {
         ctx.strokeStyle = ef.color;
-        ctx.lineWidth = 4 * (1 - p);
+        ctx.lineWidth = (ef.heavy ? 6 : 4) * (1 - p);
         ctx.beginPath();
         ctx.arc(ef.x, ef.y, ef.r * (0.75 + p * 0.25), ef.ang - ef.arc / 2, ef.ang + ef.arc / 2);
         ctx.stroke();

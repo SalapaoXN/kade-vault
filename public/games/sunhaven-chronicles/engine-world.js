@@ -36,9 +36,10 @@
     return {
       x: x, y: y, r: 5, face: 1, aim: -Math.PI / 2, moveAng: -Math.PI / 2,
       hp: G.d.maxHp, mp: G.d.maxMp,
-      atkCd: 0, dashCd: 0, dashT: 0, dashDx: 0, dashDy: 0, iframes: 0,
+      atkCd: 0, dashCd: 0, dashT: 0, dashDx: 0, dashDy: 0, dashGhostT: 0, iframes: 0,
       skillCd: [0, 0, 0], walkT: 0, moving: false, flash: 0,
       aegis: 0, barrage: 0, barrageT: 0, potionCd: 0, swingT: 0, swingAng: 0, leap: null,
+      combo: 0, comboT: 0,
       lastHurt: -99, lastAttack: -99,
     };
   }
@@ -106,7 +107,9 @@
     } else A.play('hit');
     if (opts.kb && e.kind !== 'boss') {
       var a = opts.kbAng != null ? opts.kbAng : angTo(G.player, e);
-      H.moveEntity(e, Math.cos(a) * opts.kb, Math.sin(a) * opts.kb);
+      var kbSpd = opts.kb * 15;
+      e.kbVx = (e.kbVx || 0) + Math.cos(a) * kbSpd;
+      e.kbVy = (e.kbVy || 0) + Math.sin(a) * kbSpd;
     }
     if (opts.slow) e.slow = Math.max(e.slow, opts.slow);
     if (opts.stun && e.kind !== 'boss') e.stun = Math.max(e.stun, opts.stun);
@@ -132,27 +135,46 @@
     var p = G.player;
     var cls = D.CLASSES[G.save.classId];
     var atk = cls.attack;
+    var step = p.combo || 0;
+    var finisher = step === 2;
+    p.combo = (step + 1) % 3;
+    p.comboT = 1.1;
     p.aim = currentAim();
     p.face = Math.cos(p.aim) >= 0 ? 1 : -1;
     p.atkCd = atk.cd / G.d.atkSpeed;
     p.lastAttack = G.time;
-    var dmg = G.d.atk * atk.mult;
+    var dmg = G.d.atk * atk.mult * (finisher ? 1.35 : 1);
     if (atk.type === 'melee') {
-      p.swingT = 0.2;
+      var range = finisher ? atk.range + 7 : atk.range;
+      var arc = finisher ? atk.arc + 0.75 : atk.arc;
+      p.swingT = finisher ? 0.24 : 0.2;
       p.swingAng = p.aim;
-      A.play('swing');
+      A.play(finisher ? 'slam' : 'swing');
       for (var i = 0; i < G.enemies.length; i++) {
         var e = G.enemies[i];
         if (e.dead || e.hidden) continue;
         var d = dist(p, e) - e.r;
-        if (d <= atk.range && angDiff(angTo({ x: p.x, y: p.y - 6 }, { x: e.x, y: e.y - 6 }), p.aim) <= atk.arc / 2 + (d < 10 ? 1.2 : 0)) {
-          damageEnemy(e, dmg, { kb: 6 });
+        if (d <= range && angDiff(angTo({ x: p.x, y: p.y - 6 }, { x: e.x, y: e.y - 6 }), p.aim) <= arc / 2 + (d < 10 ? 1.2 : 0)) {
+          damageEnemy(e, dmg, { kb: finisher ? 10 : 6, color: finisher ? '#FFE9A8' : null });
         }
       }
-      effect({ type: 'slash', x: p.x, y: p.y - 6, ang: p.aim, r: atk.range, arc: atk.arc, life: 0.18, color: '#FFFFFF' });
+      if (finisher) {
+        G.hitstop = Math.max(G.hitstop, 0.03);
+        G.shake = Math.max(G.shake, 2.2);
+        particles(p.x + Math.cos(p.aim) * (range * 0.65), p.y - 6 + Math.sin(p.aim) * (range * 0.65), '#FFE9A8', 9, 95, 0.3, 2);
+      }
+      effect({ type: 'slash', x: p.x, y: p.y - 6, ang: p.aim, r: range, arc: arc, life: finisher ? 0.22 : 0.18, color: finisher ? '#FFE9A8' : '#FFFFFF', heavy: finisher });
     } else {
-      shootPlayerProjectile(atk.type, p.aim, dmg, atk.speed, atk.life);
-      A.play(atk.type === 'bolt' ? 'bolt' : 'shoot');
+      if (finisher) {
+        shootPlayerProjectile(atk.type, p.aim - 0.09, dmg, atk.speed, atk.life);
+        shootPlayerProjectile(atk.type, p.aim + 0.09, dmg, atk.speed, atk.life);
+        G.hitstop = Math.max(G.hitstop, 0.03);
+        particles(p.x + Math.cos(p.aim) * 8, p.y - 6 + Math.sin(p.aim) * 8, atk.type === 'bolt' ? '#9ED8F5' : '#FFE9A8', 7, 80, 0.25, 2);
+        A.play(atk.type === 'bolt' ? 'cast' : 'crit');
+      } else {
+        shootPlayerProjectile(atk.type, p.aim, dmg, atk.speed, atk.life);
+        A.play(atk.type === 'bolt' ? 'bolt' : 'shoot');
+      }
     }
   }
 
@@ -520,6 +542,19 @@
     if (e.spawnT > 0) {
       e.spawnT -= dt;
       return;
+    }
+    if (e.kbVx || e.kbVy) {
+      H.moveEntity(e, (e.kbVx || 0) * dt, (e.kbVy || 0) * dt);
+      var kbDamp = Math.pow(0.8, dt * 60);
+      e.kbVx *= kbDamp;
+      e.kbVy *= kbDamp;
+      if (Math.random() < 0.35 && Math.hypot(e.kbVx, e.kbVy) > 25) {
+        particles(e.x, e.y, '#C9A36B', 1, 20, 0.25, 1.5);
+      }
+      if (Math.abs(e.kbVx) < 2 && Math.abs(e.kbVy) < 2) {
+        e.kbVx = 0;
+        e.kbVy = 0;
+      }
     }
     if (e.stun > 0) {
       e.stun -= dt;
