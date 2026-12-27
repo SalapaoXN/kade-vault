@@ -267,8 +267,6 @@
       gold: 60,
       shards: 0,
       potions: 3,
-      statPoints: 0,
-      skillPoints: 0,
       stats: { str: 0, agi: 0, int: 0, vit: 0 },
       skillRanks: ranks,
       forge: 0,

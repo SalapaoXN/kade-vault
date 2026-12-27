@@ -84,7 +84,7 @@
       if (def.id === 'q3' && s.unlockedZones.indexOf('ruins') < 0) s.unlockedZones.push('ruins');
       if (def.id === 'q5' && s.unlockedZones.indexOf('spire') < 0) s.unlockedZones.push('spire');
     }
-    toast('ส่งเควสต์สำเร็จ!', '+' + r.exp + ' EXP  +' + r.gold + 'G' + (r.shards ? '  +' + r.shards + ' Shard' : ''), 'quest');
+    toast('ส่งเควสต์สำเร็จ!', '+' + r.exp + ' EXP  +' + r.gold + 'G' + (r.shards ? '  +' + r.shards + ' Shard' : '') + (r.potions ? '  +' + r.potions + ' ยา' : ''), 'quest');
     A.play('levelUp');
     H.gainExp(r.exp || 0);
     H.persist();
@@ -136,13 +136,15 @@
       if (done) html += '<div class="sh-tr-hint">คุยกับ Quest Keeper ในเมือง</div>';
     } else if (nextMainQuest()) {
       html += '<h3><span>เควสต์หลักพร้อมรับ</span><small>!</small></h3><div class="sh-tr-hint">คุยกับ Quest Keeper (ขวาบนของลานเมือง)</div>';
-    } else if (s.bounty) {
+    } else if (!s.bounty) {
+      html += '<h3><span>พิชิตทุกเควสต์หลักแล้ว!</span></h3><div class="sh-tr-hint">รับค่าหัวกิลด์เพิ่มได้ที่ Quest Keeper</div>';
+    }
+    if (s.bounty) {
       var bd = s.bounty.def;
       var bdone = questDone(bd, s.bounty);
-      html += '<h3><span>' + esc(bd.title) + '</span>' + (bdone ? '<small>ส่งได้!</small>' : '') + '</h3>';
+      html += '<h3' + (html ? ' style="margin-top:6px;padding-top:4px;border-top:1px dashed rgba(43,34,51,0.22)"' : '') + '><span>' + esc(bd.title) + '</span>' + (bdone ? '<small>ส่งได้!</small>' : '') + '</h3>';
       html += '<p class="' + (bdone ? 'is-done' : '') + '"><span>' + esc(goalLabel(bd.goals[0])) + '</span><span>' + Math.min(bd.goals[0].count, s.bounty.counts[0]) + '/' + bd.goals[0].count + '</span></p>';
-    } else {
-      html += '<h3><span>พิชิตทุกเควสต์หลักแล้ว!</span></h3><div class="sh-tr-hint">รับค่าหัวกิลด์เพิ่มได้ที่ Quest Keeper</div>';
+      if (bdone && !(def && prog && questDone(def, prog))) html += '<div class="sh-tr-hint">คุยกับ Quest Keeper ในเมือง</div>';
     }
     el.tracker.innerHTML = html;
   }
@@ -185,6 +187,8 @@
       G.player.x = sp.x;
       G.player.y = sp.y;
       G.player.leap = null;
+      G.player.hop = 0;
+      G.player.aegis = 0;
       G.player.dashT = 0;
       G.player.barrage = 0;
       G.player.iframes = 0.6;
@@ -193,6 +197,7 @@
         G.player.mp = G.d.maxMp;
       }
     }
+    clearInput();
     if (G.save.companion) G.companions.push(H.makeCompanion(G.save.companion));
 
     if (zoneId === 'town') {
@@ -231,6 +236,10 @@
     var def = b.def;
     G.boss = null;
     G.bossTimer = 60;
+    G.hazards = [];
+    G.projectiles = G.projectiles.filter(function (pr) {
+      return pr.team !== 'e';
+    });
     el.boss.classList.add('is-hidden');
     G.save.bossKills[def.id] = (G.save.bossKills[def.id] || 0) + 1;
     var g = randi(def.gold[0], def.gold[1]);
@@ -258,6 +267,7 @@
 
   function onDeath() {
     G.dead = true;
+    clearInput();
     var lost = Math.floor(G.save.gold * 0.1);
     G.save.gold -= lost;
     el.deathText.textContent = 'คุณสูญเสีย ' + lost + ' Gold และจะฟื้นคืนชีพที่น้ำพุกลางเมืองซันเฮเวน';
@@ -302,10 +312,7 @@
   // ---------- modals ----------
   function openModal(type, tab) {
     G.modal = { type: type, tab: tab || 'stats' };
-    G.input.atkHeld = false;
-    G.input.stick.active = false;
-    G.input.stick.x = 0;
-    G.input.stick.y = 0;
+    clearInput();
     renderModal();
     el.modalWrap.classList.remove('is-hidden');
   }
@@ -428,9 +435,10 @@
         '<div class="sh-row"><span>พลังอาวุธปัจจุบัน</span><b>' + D.weaponPower(s.forge) + (maxed ? '' : ' → ' + D.weaponPower(s.forge + 1)) + '</b></div>' +
         (maxed ? '<p><b>อาวุธถึงระดับสูงสุดแล้ว!</b></p>' :
           '<div class="sh-row"><span>ค่าตีบวก</span><b>' + cost.gold + 'G' + (cost.shards ? ' + ' + cost.shards + ' Shards' : '') + '</b></div>' +
-          '<div class="sh-row"><span>โอกาสสำเร็จ</span><b>' + Math.round(cost.rate * 100) + '% (ไม่ลดระดับเมื่อพลาด)</b></div>' +
-          '<div class="sh-actions-row"><button class="sh-btn sh-btn--primary" data-act="forge"' + (!afford ? ' disabled' : '') + '>ตีบวกเป็น +' + (s.forge + 1) + '</button>' +
-          '<button class="sh-btn" data-act="buyPotion"' + (s.gold < 25 ? ' disabled' : '') + '>ซื้อยาฟื้น HP (25G)</button></div>') +
+          '<div class="sh-row"><span>โอกาสสำเร็จ</span><b>' + Math.round(cost.rate * 100) + '% (ไม่ลดระดับเมื่อพลาด)</b></div>') +
+        '<div class="sh-actions-row">' +
+        (maxed ? '' : '<button class="sh-btn sh-btn--primary" data-act="forge"' + (!afford ? ' disabled' : '') + '>ตีบวกเป็น +' + (s.forge + 1) + '</button>') +
+        '<button class="sh-btn" data-act="buyPotion"' + (s.gold < 25 ? ' disabled' : '') + '>ซื้อยาฟื้น HP (25G)</button></div>' +
         '</div></div></div>';
     } else if (m.type === 'guild') {
       el.modalTitle.textContent = 'Guild Master — เปลี่ยนอาชีพ & รีสเตตัส';
@@ -536,6 +544,7 @@
       s.gold -= 25;
       s.potions++;
       A.play('coin');
+      G.modal.fx = null;
       G.modal.msg = 'ซื้อยาฟื้น HP เรียบร้อย! (มีทั้งหมด ' + s.potions + ' ขวด)';
       H.persist();
       return renderModal();
@@ -791,14 +800,47 @@
   });
 
   // ---------- input ----------
+  var stickZone = document.getElementById('sh-stick-zone');
+  var stickBase = document.getElementById('sh-stick');
+  var stickKnob = document.getElementById('sh-stick-knob');
+  var stickId = null;
+  var stickOrigin = { x: 0, y: 0 };
+
+  function clearInput() {
+    G.input.keys = {};
+    G.input.atkHeld = false;
+    G.input.dashQueued = false;
+    G.input.potionQueued = false;
+    G.input.skillQueue = [];
+    G.input.stick.active = false;
+    G.input.stick.x = 0;
+    G.input.stick.y = 0;
+    stickId = null;
+    if (stickKnob) stickKnob.style.transform = '';
+    document.querySelectorAll('#sh-touch .is-pressed').forEach(function (n) {
+      n.classList.remove('is-pressed');
+    });
+  }
+
   function setTouch(on) {
     G.touch = !!on;
     document.body.classList.toggle('is-touch', G.touch);
   }
+  window.addEventListener('blur', clearInput);
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      clearInput();
+      H.persist();
+    }
+  });
+  window.addEventListener('pagehide', function () {
+    H.persist();
+  });
   window.addEventListener('keydown', function (ev) {
     A.unlock();
     if (G.mode !== 'play') return;
     if (ev.target && ev.target.tagName === 'INPUT') return;
+    if (G.touch) setTouch(false);
     G.input.keys[ev.code] = true;
     if (ev.code === 'Escape') {
       if (G.modal) closeModal();
@@ -832,6 +874,7 @@
   });
   canvas.addEventListener('pointermove', function (ev) {
     if (ev.pointerType === 'touch') return;
+    if (ev.pointerType === 'mouse' && G.touch) setTouch(false);
     G.input.mouse.x = ev.clientX * view.dpr;
     G.input.mouse.y = ev.clientY * view.dpr;
     G.input.mouse.active = true;
@@ -842,6 +885,7 @@
       setTouch(true);
       return;
     }
+    if (ev.pointerType === 'mouse' && G.touch) setTouch(false);
     if (G.mode !== 'play' || G.modal || G.dead) return;
     if (ev.button === 0) {
       G.input.mouse.x = ev.clientX * view.dpr;
@@ -855,11 +899,6 @@
   });
 
   // Virtual joystick
-  var stickZone = document.getElementById('sh-stick-zone');
-  var stickBase = document.getElementById('sh-stick');
-  var stickKnob = document.getElementById('sh-stick-knob');
-  var stickId = null;
-  var stickOrigin = { x: 0, y: 0 };
   stickZone.addEventListener('pointerdown', function (ev) {
     A.unlock();
     setTouch(true);
@@ -1438,8 +1477,6 @@
       } else showTitle();
     });
     SDK.ready({ capabilities: ['score', 'save-state', 'achievements', 'pause', 'mute'] });
-  } else {
-    showTitle();
   }
   if ('ontouchstart' in window || navigator.maxTouchPoints > 0) setTouch(true);
   showTitle();

@@ -240,6 +240,18 @@
     for (var k in ranks) spent += ranks[k];
     return s.level - 1 - (spent - 1);
   }
+  function hasUpgradeableSkill() {
+    var s = G.save;
+    if (!s || skillPointsAvail() <= 0) return false;
+    var skills = D.CLASSES[s.classId].skills;
+    for (var i = 0; i < skills.length; i++) {
+      var id = skills[i];
+      if (s.level >= D.SKILLS[id].unlock && (s.skillRanks[s.classId][id] || 0) < D.MAX_SKILL_RANK) {
+        return true;
+      }
+    }
+    return false;
+  }
   function refreshDerived() {
     G.d = D.derive(G.save);
     if (G.player) {
@@ -504,7 +516,7 @@
     D: D, S: S, A: A, SDK: SDK, T: T, G: G, view: view, el: el, canvas: canvas, ctx: ctx,
     clamp: clamp, dist: dist, angTo: angTo, angDiff: angDiff, rand: rand, randi: randi, pick: pick, fmt: fmt, esc: esc,
     persist: persist, submitScore: submitScore, unlockAch: unlockAch, loadBestSave: loadBestSave, normalizeSave: normalizeSave,
-    statPointsAvail: statPointsAvail, skillPointsAvail: skillPointsAvail, refreshDerived: refreshDerived,
+    statPointsAvail: statPointsAvail, skillPointsAvail: skillPointsAvail, hasUpgradeableSkill: hasUpgradeableSkill, refreshDerived: refreshDerived,
     buildTown: buildTown, buildField: buildField, blocked: blocked, moveEntity: moveEntity, projBlocked: projBlocked,
     randomOpenPoint: randomOpenPoint, solidAt: solidAt,
   };

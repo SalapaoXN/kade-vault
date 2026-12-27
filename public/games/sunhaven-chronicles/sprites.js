@@ -592,12 +592,15 @@
     return iconCache[id];
   }
 
+  var portraitCache = {};
   function portraitURL(key) {
+    if (portraitCache[key]) return portraitCache[key];
     var c = makeCanvas(48, 48);
     var x = c.getContext('2d');
     x.imageSmoothingEnabled = false;
     x.drawImage(get(key, 0, false, false), 0, 0, 48, 48);
-    return c.toDataURL();
+    portraitCache[key] = c.toDataURL();
+    return portraitCache[key];
   }
 
   global.SunSprites = {
