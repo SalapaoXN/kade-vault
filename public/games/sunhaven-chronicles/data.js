@@ -94,24 +94,30 @@
     var s = totalStats(save);
     var lv = save.level;
     var wp = weaponPower(save.forge || 0);
-    var crit = 0.05 + s.agi * 0.007 + (cls.id === 'ranger' ? 0.06 : 0);
+    var relic = save.activeRelic || null;
+    var crit = 0.05 + s.agi * 0.007 + (cls.id === 'ranger' ? 0.06 : 0) + (relic === 'ignis_fang' ? 0.12 : 0);
     var atk;
     if (cls.id === 'knight') atk = wp + s.str * 2.4 + lv * 1.6;
     else if (cls.id === 'mage') atk = wp + s.int * 2.5 + lv * 1.5;
     else atk = wp + s.agi * 1.7 + s.str * 0.8 + lv * 1.5;
     var skillAtk = atk * (1 + s.int * 0.012);
+    var maxHp = Math.round(cls.hpBase + s.vit * 14 + lv * 10);
+    if (relic === 'moss_crown') maxHp = Math.round(maxHp * 1.15);
+    var mpRegen = 1.2 + s.int * 0.12;
+    if (relic === 'aether_core') mpRegen *= 1.2;
     var d = {
       stats: s,
-      maxHp: Math.round(cls.hpBase + s.vit * 14 + lv * 10),
+      maxHp: maxHp,
       maxMp: Math.round(cls.mpBase + s.int * 7 + lv * 3),
       def: Math.round((cls.defBase + s.vit * 1.4 + lv * 0.8) * 10) / 10,
-      crit: Math.min(0.6, crit),
-      critMult: 1.7,
+      crit: Math.min(0.75, crit),
+      critMult: 1.7 + (relic === 'ignis_fang' ? 0.2 : 0),
+      cdMult: relic === 'aether_core' ? 0.85 : 1,
       atkSpeed: 1 + s.agi * 0.018,
       move: 74 * (1 + Math.min(0.35, s.agi * 0.006)),
       atk: Math.round(atk),
       skillAtk: Math.round(skillAtk),
-      mpRegen: 1.2 + s.int * 0.12,
+      mpRegen: mpRegen,
       weapon: wp,
     };
     d.power = Math.round(d.atk * 4 + d.maxHp * 0.6 + d.def * 6 + d.crit * 400 + lv * 25);
@@ -276,11 +282,41 @@
       bossKills: {},
       unlockedZones: ['meadow'],
       companion: null,
+      relics: [],
+      activeRelic: null,
       totalKills: 0,
       playTime: 0,
       created: Date.now(),
     };
   }
+
+  var RELICS = {
+    moss_crown: {
+      id: 'moss_crown',
+      bossId: 'mossking',
+      name: 'Moss Crown',
+      thai: 'มงกุฎมอส',
+      desc: '+15% HP สูงสุด & ฟื้น HP ระหว่างต่อสู้',
+      color: '#3FA34D',
+    },
+    aether_core: {
+      id: 'aether_core',
+      bossId: 'warden',
+      name: 'Aether Core',
+      thai: 'แกนอีเธอร์',
+      desc: '-15% คูลดาวน์สกิล & +20% ฟื้น MP',
+      color: '#7FE3F0',
+    },
+    ignis_fang: {
+      id: 'ignis_fang',
+      bossId: 'wyrm',
+      name: 'Ignis Fang',
+      thai: 'เขี้ยวอัคคี',
+      desc: '+12% คริติคอล & +20% แรงคริติคอล',
+      color: '#FF7A2C',
+    },
+  };
+  var RELIC_ORDER = ['moss_crown', 'aether_core', 'ignis_fang'];
 
   global.SunData = {
     SAVE_VERSION: SAVE_VERSION,
@@ -310,6 +346,8 @@
     WANDERERS: WANDERERS,
     CHAT_LINES: CHAT_LINES,
     COMPANIONS: COMPANIONS,
+    RELICS: RELICS,
+    RELIC_ORDER: RELIC_ORDER,
     newSave: newSave,
   };
 })(window);

@@ -232,6 +232,7 @@
     el.zoneBanner.classList.add('is-show');
     G.banner = 3.2;
     A.play('portal');
+    if (A.setBgm) A.setBgm(zoneId);
     H.persist();
     updateSkillIcons();
     updateTracker();
@@ -246,6 +247,7 @@
       return pr.team !== 'e';
     });
     el.boss.classList.add('is-hidden');
+    if (A.setBgm) A.setBgm(G.zoneId);
     G.save.bossKills[def.id] = (G.save.bossKills[def.id] || 0) + 1;
     var g = randi(def.gold[0], def.gold[1]);
     for (var i = 0; i < 8; i++) H.dropLoot(b.x, b.y, 'gold', Math.round(g / 8));
@@ -257,6 +259,20 @@
     A.play('levelUp');
     G.shake = 10;
     questProgress(def.id, G.zoneId, true);
+    // Drop unique Boss Relic on first defeat
+    G.save.relics = G.save.relics || [];
+    (D.RELIC_ORDER || []).forEach(function (rid) {
+      var rel = D.RELICS[rid];
+      if (rel && rel.bossId === def.id && G.save.relics.indexOf(rid) < 0) {
+        G.save.relics.push(rid);
+        if (!G.save.activeRelic) {
+          G.save.activeRelic = rid;
+          H.refreshDerived();
+        }
+        toast('ได้รับวัตถุโบราณ: ' + rel.name + '!', rel.desc, 'quest');
+        H.chat('ระบบ', 'ได้รับ Relic: ' + rel.name + ' (' + rel.thai + ')', true);
+      }
+    });
     if (def.id === 'mossking') {
       H.unlockAch('slime_king');
       if (G.save.unlockedZones.indexOf('ruins') < 0) G.save.unlockedZones.push('ruins');
@@ -378,6 +394,20 @@
           '<div class="sh-row"><span>คริติคอล</span><b>' + Math.round(d.crit * 100) + '%</b></div>' +
           '<div class="sh-row"><span>ความเร็วโจมตี / วิ่ง</span><b>' + Math.round(d.atkSpeed * 100) + '% / ' + Math.round((d.move / 74) * 100) + '%</b></div>' +
           '</div></div>';
+        html += '<div class="sh-card" style="margin-top:10px"><h3>วัตถุโบราณ (Boss Relics) <small>สวมใส่ได้ 1 ชิ้น</small></h3>';
+        (D.RELIC_ORDER || []).forEach(function (rid) {
+          var rel = D.RELICS[rid];
+          var owned = (s.relics || []).indexOf(rid) >= 0;
+          var equipped = s.activeRelic === rid;
+          var bossName = (D.BOSSES[rel.bossId] && D.BOSSES[rel.bossId].name) || rel.bossId;
+          html += '<div class="sh-row"><div class="sh-stat-name"><b>' +
+            '<span class="sh-pill" style="background:' + (owned ? rel.color : '#cfc6b4') + ';color:#2B2233">' + esc(rel.name) + '</span> ' +
+            '<small>(' + esc(rel.thai) + ')</small></b>' +
+            '<small>' + (owned ? esc(rel.desc) : 'ดรอปจาก ' + esc(bossName)) + '</small></div>' +
+            '<button class="sh-btn sh-btn--sm' + (equipped ? ' sh-btn--good' : ' sh-btn--primary') + '" data-act="equipRelic" data-val="' + rid + '"' + (!owned ? ' disabled' : '') + '>' +
+            (equipped ? 'ใส่อยู่' : owned ? 'สวมใส่' : 'ล็อก') + '</button></div>';
+        });
+        html += '</div>';
       } else if (m.tab === 'skills') {
         html += '<div class="sh-card"><h3>สกิลอาชีพ ' + cls.name + ' <small>เหลือ ' + skp + ' แต้มสกิล</small></h3>';
         cls.skills.forEach(function (id, idx) {
@@ -388,7 +418,7 @@
           html += '<div class="sh-skill-row' + (locked ? ' is-locked' : '') + '"><img src="' + S.skillIcon(id) + '" alt="" />' +
             '<div><b>[' + (idx + 1) + '] ' + sk.name + ' (' + sk.thai + ')</b> ' +
             (locked ? '<span class="sh-pill sh-pill--warn">ปลดล็อก Lv.' + sk.unlock + '</span>' : '<span class="sh-pill">Rank ' + rank + '/' + D.MAX_SKILL_RANK + '</span>') +
-            '<p>' + esc(sk.desc) + ' • MP ' + sk.mp + ' • CD ' + D.skillRankCd(sk.cd, Math.max(1, rank)).toFixed(1) + 's</p></div>' +
+            '<p>' + esc(sk.desc) + ' • MP ' + sk.mp + ' • CD ' + (D.skillRankCd(sk.cd, Math.max(1, rank)) * (d.cdMult || 1)).toFixed(1) + 's</p></div>' +
             '<button class="sh-btn sh-btn--sm sh-btn--primary" data-act="skill" data-val="' + id + '"' + (!canUp ? ' disabled' : '') + '>' + (rank === 0 ? 'เรียน' : rank >= D.MAX_SKILL_RANK ? 'MAX' : 'อัป +1') + '</button></div>';
         });
         html += '</div>';
@@ -623,6 +653,16 @@
       H.persist();
       return renderModal();
     }
+    if (act === 'equipRelic') {
+      if ((s.relics || []).indexOf(val) < 0 || !D.RELICS[val]) return;
+      s.activeRelic = s.activeRelic === val ? null : val;
+      H.refreshDerived();
+      A.play('click');
+      toast(s.activeRelic ? 'สวมใส่ ' + D.RELICS[val].name + ' แล้ว' : 'ถอด ' + D.RELICS[val].name + ' แล้ว', '', 'quest');
+      H.persist();
+      H.submitScore(false);
+      return renderModal();
+    }
     if (act === 'dismiss') {
       s.companion = null;
       G.companions = [];
@@ -711,7 +751,7 @@
       var rank = s.skillRanks[s.classId][id] || 0;
       slot.node.classList.toggle('is-locked', rank <= 0);
       slot.node.classList.toggle('is-nomp', rank > 0 && p.mp < sk.mp);
-      var maxCd = D.skillRankCd(sk.cd, Math.max(1, rank));
+      var maxCd = D.skillRankCd(sk.cd, Math.max(1, rank)) * (d.cdMult || 1);
       if (slot.cdEl) slot.cdEl.style.height = clamp((p.skillCd[i] / maxCd) * 100, 0, 100) + '%';
     });
     var dashPct = clamp((p.dashCd / Math.max(0.55, 0.9 - G.d.stats.agi * 0.004)) * 100, 0, 100) + '%';
@@ -775,6 +815,7 @@
     G.map = town.map;
     G.mapCanvas = town.canvas;
     G.zoneId = 'town';
+    if (A.setBgm) A.setBgm('town');
   }
 
   function showCreate() {
@@ -888,6 +929,9 @@
     if (document.hidden) {
       clearInput();
       H.persist();
+      if (A.setPaused) A.setPaused(true);
+    } else if (!G.portalPaused && A.setPaused) {
+      A.setPaused(false);
     }
   });
   window.addEventListener('pagehide', function () {
@@ -1731,10 +1775,12 @@
     SDK.onPause(function () {
       G.portalPaused = true;
       H.persist();
+      if (A.setPaused) A.setPaused(true);
     });
     SDK.onResume(function () {
       G.portalPaused = false;
       lastT = performance.now();
+      if (!document.hidden && A.setPaused) A.setPaused(false);
     });
     SDK.onMuteChange(function (m) {
       G.muted = !!m;

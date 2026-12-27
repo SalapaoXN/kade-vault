@@ -216,7 +216,7 @@
       return;
     }
     p.mp -= sk.mp;
-    p.skillCd[slot] = D.skillRankCd(sk.cd, rank);
+    p.skillCd[slot] = D.skillRankCd(sk.cd, rank) * (G.d.cdMult || 1);
     p.aim = currentAim();
     var pow = skillPower(id);
     A.play('cast');
@@ -396,6 +396,7 @@
     var outCombat = G.time - p.lastHurt > 4 && G.time - p.lastAttack > 3;
     p.mp = Math.min(G.d.maxMp, p.mp + G.d.mpRegen * (outCombat ? 2.2 : 1) * dt);
     if (outCombat) p.hp = Math.min(G.d.maxHp, p.hp + G.d.maxHp * 0.025 * dt);
+    else if (G.save.activeRelic === 'moss_crown') p.hp = Math.min(G.d.maxHp, p.hp + G.d.maxHp * 0.015 * dt);
     if (G.zoneId === 'town' && G.map.fountain && Math.hypot(p.x - G.map.fountain.x, p.y - G.map.fountain.y) < 46) {
       if (p.hp < G.d.maxHp || p.mp < G.d.maxMp) {
         p.hp = Math.min(G.d.maxHp, p.hp + G.d.maxHp * 0.5 * dt);
@@ -790,6 +791,7 @@
     H.el.boss.classList.remove('is-hidden');
     H.el.bossName.textContent = def.name;
     A.play('bossRoar');
+    if (A.setBgm) A.setBgm('boss');
     G.shake = 8;
     effect({ type: 'boom', x: b.x, y: b.y, r: 70, life: 0.6, color: def.color });
     H.chat('ระบบ', def.name + ' ปรากฏตัวที่แท่นบูชา!', true);

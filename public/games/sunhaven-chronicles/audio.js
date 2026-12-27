@@ -3,9 +3,57 @@
   'use strict';
   var ctx = null;
   var master = null;
+  var bgmGain = null;
   var noiseBuffer = null;
   var muted = false;
   var last = {};
+
+  var bgmTrack = null;
+  var bgmPaused = false;
+  var bgmStep = 0;
+  var bgmTimer = null;
+
+  var BGM_TRACKS = {
+    town: {
+      tempo: 265,
+      lead: [72, 0, 76, 79, 81, 0, 79, 76, 74, 0, 77, 76, 72, 0, 71, 0],
+      bass: [48, 0, 55, 0, 53, 0, 55, 0, 50, 0, 55, 0, 48, 0, 55, 0],
+      leadType: 'triangle',
+      bassType: 'sine',
+    },
+    meadow: {
+      tempo: 225,
+      lead: [67, 71, 74, 0, 79, 76, 74, 71, 72, 76, 79, 0, 76, 74, 72, 74],
+      bass: [43, 0, 50, 0, 47, 0, 50, 0, 48, 0, 55, 0, 50, 0, 54, 0],
+      leadType: 'triangle',
+      bassType: 'triangle',
+    },
+    ruins: {
+      tempo: 255,
+      lead: [69, 0, 72, 76, 75, 0, 72, 69, 68, 0, 71, 74, 72, 0, 69, 0],
+      bass: [45, 0, 52, 0, 45, 0, 52, 0, 44, 0, 51, 0, 45, 0, 52, 0],
+      leadType: 'sine',
+      bassType: 'triangle',
+    },
+    spire: {
+      tempo: 195,
+      lead: [62, 65, 69, 65, 70, 69, 65, 64, 62, 65, 69, 74, 72, 70, 69, 65],
+      bass: [38, 38, 45, 38, 41, 41, 45, 41, 38, 38, 46, 38, 45, 43, 41, 40],
+      leadType: 'square',
+      bassType: 'triangle',
+    },
+    boss: {
+      tempo: 168,
+      lead: [64, 64, 71, 64, 72, 71, 67, 66, 64, 64, 74, 72, 71, 69, 67, 66],
+      bass: [40, 40, 40, 40, 43, 43, 45, 45, 40, 40, 40, 40, 47, 45, 43, 42],
+      leadType: 'square',
+      bassType: 'sawtooth',
+    },
+  };
+
+  function midiHz(m) {
+    return 440 * Math.pow(2, (m - 69) / 12);
+  }
 
   function ensure() {
     if (ctx) return ctx;
@@ -15,6 +63,9 @@
     master = ctx.createGain();
     master.gain.value = muted ? 0 : 0.32;
     master.connect(ctx.destination);
+    bgmGain = ctx.createGain();
+    bgmGain.gain.value = 0.085;
+    bgmGain.connect(master);
     var len = Math.floor(ctx.sampleRate * 1.0);
     noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
     var d = noiseBuffer.getChannelData(0);
@@ -25,11 +76,61 @@
   function unlock() {
     var c = ensure();
     if (c && c.state === 'suspended') c.resume();
+    startBgmLoop();
   }
 
   function setMuted(m) {
     muted = !!m;
     if (master) master.gain.value = muted ? 0 : 0.32;
+  }
+
+  function bgmNote(type, midi, dur, vol) {
+    if (!ctx || !bgmGain || muted || bgmPaused || !midi || ctx.state !== 'running') return;
+    var t = ctx.currentTime;
+    var o = ctx.createOscillator();
+    var g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(midiHz(midi), t);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    o.connect(g);
+    g.connect(bgmGain);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  function stopBgmLoop() {
+    if (bgmTimer !== null) {
+      global.clearInterval(bgmTimer);
+      bgmTimer = null;
+    }
+  }
+
+  function startBgmLoop() {
+    stopBgmLoop();
+    if (!bgmTrack || bgmPaused) return;
+    var tr = BGM_TRACKS[bgmTrack] || BGM_TRACKS.town;
+    var stepDur = tr.tempo / 1000;
+    bgmTimer = global.setInterval(function () {
+      if (bgmPaused || muted || !ctx || ctx.state !== 'running') return;
+      var i = bgmStep % tr.lead.length;
+      bgmNote(tr.leadType, tr.lead[i], stepDur * 1.15, tr.leadType === 'square' ? 0.32 : 0.55);
+      bgmNote(tr.bassType, tr.bass[i], stepDur * 1.45, tr.bassType === 'sawtooth' ? 0.25 : 0.45);
+      bgmStep++;
+    }, tr.tempo);
+  }
+
+  function setBgm(track) {
+    if (bgmTrack === track && bgmTimer !== null) return;
+    bgmTrack = track && BGM_TRACKS[track] ? track : null;
+    bgmStep = 0;
+    startBgmLoop();
+  }
+
+  function setPaused(p) {
+    bgmPaused = !!p;
+    if (bgmPaused) stopBgmLoop();
+    else startBgmLoop();
   }
 
   function tone(type, f0, f1, dur, vol, delay) {
@@ -102,5 +203,5 @@
     }
   }
 
-  global.SunAudio = { play: play, unlock: unlock, setMuted: setMuted };
+  global.SunAudio = { play: play, unlock: unlock, setMuted: setMuted, setBgm: setBgm, setPaused: setPaused };
 })(window);

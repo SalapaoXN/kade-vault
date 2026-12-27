@@ -181,6 +181,8 @@
     var first = D.CLASSES[s.classId].skills[0];
     if (!s.skillRanks[s.classId][first]) s.skillRanks[s.classId][first] = 1;
     if (!Array.isArray(s.hired)) s.hired = [];
+    if (!Array.isArray(s.relics)) s.relics = [];
+    if (s.activeRelic === undefined) s.activeRelic = null;
     return s;
   }
   function readLocal() {
