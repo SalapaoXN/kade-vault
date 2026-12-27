@@ -65,11 +65,50 @@
     vit: { label: 'VIT', thai: 'ความอึด', desc: 'เพิ่ม HP สูงสุดและพลังป้องกัน' },
   };
 
-  var MAX_LEVEL = 30;
+  var MAX_LEVEL = 50;
   var MAX_SKILL_RANK = 5;
 
   function expToNext(lv) {
-    return Math.round(50 * Math.pow(lv, 1.6));
+    return Math.round(55 * Math.pow(lv, 1.55));
+  }
+
+  function expectedPlayerDps(lv) {
+    var prim = 7 + lv * 2.1;
+    var wp = 8 + Math.min(10, (lv - 1) * 0.22) * 6;
+    var atk = wp + prim * 2.25 + lv * 1.55;
+    var spd = 1 + Math.min(1.0, (4 + lv * 0.45) * 0.018);
+    var crit = 1 + Math.min(0.45, 0.06 + lv * 0.006);
+    return (atk * spd * crit * 1.12) / 0.45;
+  }
+
+  function monsterStats(def, level) {
+    var lv = Math.max(1, Math.min(MAX_LEVEL, level));
+    var hp = Math.round(expectedPlayerDps(lv) * 2.0 * (def.hpMult || 1));
+    var atk = Math.round((10 + lv * 2.4) * (def.atkMult || 1));
+    var exp = Math.round((14 + lv * 8 + Math.pow(lv, 1.45) * 2.2) * (def.expMult || 1) * 1.25);
+    var goldBase = (4 + lv * 2.8) * (def.goldMult || 1) * 1.25;
+    return {
+      level: lv,
+      hp: Math.max(20, hp),
+      atk: Math.max(4, atk),
+      exp: Math.max(10, exp),
+      gold: [Math.max(2, Math.round(goldBase * 0.75)), Math.max(4, Math.round(goldBase * 1.25))],
+    };
+  }
+
+  function bossStats(def) {
+    var lv = def.level || 10;
+    var hp = Math.round(expectedPlayerDps(lv) * 13 * (def.hpMult || 1));
+    var atk = Math.round((12 + lv * 2.6) * (def.atkMult || 1));
+    var exp = Math.round((160 + lv * 36 + Math.pow(lv, 1.5) * 8) * 1.25);
+    var goldBase = (70 + lv * 24) * 1.25;
+    return {
+      level: lv,
+      hp: hp,
+      atk: atk,
+      exp: exp,
+      gold: [Math.round(goldBase * 0.85), Math.round(goldBase * 1.15)],
+    };
   }
 
   function weaponPower(forgeLv) {
@@ -149,23 +188,23 @@
   }
   var WEAPON_NAMES = { knight: 'Sunsteel Blade', mage: 'Starwood Staff', ranger: 'Galewind Bow' };
 
-  // Monster archetypes. hp/atk scaled by zone mult.
+  // Monster archetypes. Scaled dynamically by individual level via monsterStats().
   var MONSTERS = {
-    slime: { id: 'slime', name: 'Moss Slime', sprite: 'slime', ai: 'hopper', hp: 34, atk: 7, speed: 38, exp: 9, gold: [2, 5], radius: 6 },
-    boar: { id: 'boar', name: 'Thorn Boar', sprite: 'boar', ai: 'charger', hp: 52, atk: 10, speed: 34, exp: 13, gold: [3, 7], radius: 7 },
-    shaman: { id: 'shaman', name: 'Sprout Shaman', sprite: 'shaman', ai: 'ranged', hp: 30, atk: 8, speed: 30, exp: 12, gold: [3, 6], radius: 6, shot: { speed: 90, color: '#7CD957' } },
-    wisp: { id: 'wisp', name: 'Aether Wisp', sprite: 'wisp', ai: 'ranged', hp: 40, atk: 9, speed: 42, exp: 14, gold: [4, 8], radius: 6, shot: { speed: 100, color: '#7FE3F0' } },
-    golem: { id: 'golem', name: 'Rune Golem', sprite: 'golem', ai: 'slammer', hp: 95, atk: 14, speed: 24, exp: 20, gold: [6, 11], radius: 8 },
-    bat: { id: 'bat', name: 'Dusk Bat', sprite: 'bat', ai: 'chaser', hp: 28, atk: 8, speed: 62, exp: 11, gold: [3, 6], radius: 6 },
-    imp: { id: 'imp', name: 'Cinder Imp', sprite: 'imp', ai: 'ranged', hp: 44, atk: 10, speed: 44, exp: 16, gold: [5, 9], radius: 6, shot: { speed: 115, color: '#FF8A3D' } },
-    obsidian: { id: 'obsidian', name: 'Obsidian Ram', sprite: 'boar', tint: 'obsidian', ai: 'charger', hp: 80, atk: 15, speed: 38, exp: 19, gold: [6, 11], radius: 7 },
-    hound: { id: 'hound', name: 'Ember Hound', sprite: 'hound', ai: 'chaser', hp: 50, atk: 12, speed: 66, exp: 15, gold: [5, 9], radius: 6 },
+    slime: { id: 'slime', name: 'Moss Slime', sprite: 'slime', ai: 'hopper', lvRange: [2, 4], hpMult: 0.8, atkMult: 0.9, expMult: 0.9, goldMult: 0.9, speed: 38, radius: 6 },
+    shaman: { id: 'shaman', name: 'Sprout Shaman', sprite: 'shaman', ai: 'ranged', lvRange: [5, 7], hpMult: 0.72, atkMult: 1.0, expMult: 1.0, goldMult: 1.0, speed: 30, radius: 6, shot: { speed: 92, color: '#7CD957' } },
+    boar: { id: 'boar', name: 'Thorn Boar', sprite: 'boar', ai: 'charger', lvRange: [7, 9], hpMult: 1.1, atkMult: 1.15, expMult: 1.15, goldMult: 1.15, speed: 34, radius: 7 },
+    bat: { id: 'bat', name: 'Dusk Bat', sprite: 'bat', ai: 'chaser', lvRange: [11, 15], hpMult: 0.72, atkMult: 0.92, expMult: 0.92, goldMult: 0.95, speed: 62, radius: 6 },
+    wisp: { id: 'wisp', name: 'Aether Wisp', sprite: 'wisp', ai: 'ranged', lvRange: [16, 20], hpMult: 0.8, atkMult: 1.05, expMult: 1.05, goldMult: 1.05, speed: 42, radius: 6, shot: { speed: 105, color: '#7FE3F0' } },
+    golem: { id: 'golem', name: 'Rune Golem', sprite: 'golem', ai: 'slammer', lvRange: [20, 24], hpMult: 1.25, atkMult: 1.25, expMult: 1.25, goldMult: 1.25, speed: 24, radius: 8 },
+    imp: { id: 'imp', name: 'Cinder Imp', sprite: 'imp', ai: 'ranged', lvRange: [27, 34], hpMult: 0.78, atkMult: 1.05, expMult: 1.0, goldMult: 1.05, speed: 44, radius: 6, shot: { speed: 118, color: '#FF8A3D' } },
+    hound: { id: 'hound', name: 'Ember Hound', sprite: 'hound', ai: 'chaser', lvRange: [35, 42], hpMult: 0.95, atkMult: 1.12, expMult: 1.12, goldMult: 1.12, speed: 66, radius: 6 },
+    obsidian: { id: 'obsidian', name: 'Obsidian Ram', sprite: 'boar', tint: 'obsidian', ai: 'charger', lvRange: [42, 48], hpMult: 1.25, atkMult: 1.28, expMult: 1.25, goldMult: 1.25, speed: 38, radius: 7 },
   };
 
   var BOSSES = {
-    mossking: { id: 'mossking', name: 'King Moss Slime', sprite: 'slime', scale: 3, hp: 900, atk: 14, speed: 30, exp: 260, gold: [120, 160], shards: 3, radius: 18, patterns: ['jumpSlam', 'radial', 'summon'], minion: 'slime', color: '#7CD957' },
-    warden: { id: 'warden', name: 'Aether Warden', sprite: 'golem', tint: 'aether', scale: 3, hp: 2600, atk: 22, speed: 28, exp: 720, gold: [320, 420], shards: 6, radius: 20, patterns: ['circleRain', 'laserCross', 'teleport', 'radial'], minion: 'wisp', color: '#7FE3F0' },
-    wyrm: { id: 'wyrm', name: 'Ignis Wyrmlord', sprite: 'dragon', scale: 3, hp: 5200, atk: 30, speed: 34, exp: 1600, gold: [700, 900], shards: 10, radius: 20, patterns: ['cone', 'charge', 'circleRain', 'radial', 'summon'], minion: 'imp', color: '#FF6B2C' },
+    mossking: { id: 'mossking', name: 'King Moss Slime', sprite: 'slime', scale: 3, level: 10, hpMult: 0.95, atkMult: 1.05, speed: 30, shards: 3, radius: 18, patterns: ['jumpSlam', 'radial', 'summon'], minion: 'slime', color: '#7CD957' },
+    warden: { id: 'warden', name: 'Aether Warden', sprite: 'golem', tint: 'aether', scale: 3, level: 25, hpMult: 1.08, atkMult: 1.15, speed: 28, shards: 6, radius: 20, patterns: ['circleRain', 'laserCross', 'teleport', 'radial'], minion: 'wisp', color: '#7FE3F0' },
+    wyrm: { id: 'wyrm', name: 'Ignis Wyrmlord', sprite: 'dragon', scale: 3, level: 50, hpMult: 1.2, atkMult: 1.25, speed: 34, shards: 10, radius: 20, patterns: ['cone', 'charge', 'circleRain', 'radial', 'summon'], minion: 'imp', color: '#FF6B2C' },
   };
 
   var ZONES = {
@@ -173,32 +212,32 @@
       id: 'town', name: 'Sunhaven Plaza', thai: 'ลานเมืองซันเฮเวน', w: 44, h: 32, theme: 'town', safe: true, rec: 0,
     },
     meadow: {
-      id: 'meadow', name: 'Verdant Meadow', thai: 'ทุ่งหญ้าเขียวขจี', w: 64, h: 48, theme: 'meadow', rec: 1, mult: 1,
-      monsters: [['slime', 5], ['boar', 3], ['shaman', 2]], count: 16, boss: 'mossking', bgm: 'meadow',
+      id: 'meadow', name: 'Verdant Meadow', thai: 'ทุ่งหญ้าเขียวขจี', w: 64, h: 48, theme: 'meadow', rec: 1, minLv: 1, maxLv: 10, mult: 1,
+      monsters: [['slime', 5], ['shaman', 3], ['boar', 3]], count: 16, boss: 'mossking', bgm: 'meadow',
     },
     ruins: {
-      id: 'ruins', name: 'Moonlit Ruins', thai: 'ซากปรักหักพังแสงจันทร์', w: 64, h: 48, theme: 'ruins', rec: 5, mult: 2.6,
-      monsters: [['wisp', 3], ['golem', 2], ['bat', 4]], count: 18, boss: 'warden', bgm: 'ruins',
+      id: 'ruins', name: 'Moonlit Ruins', thai: 'ซากปรักหักพังแสงจันทร์', w: 64, h: 48, theme: 'ruins', rec: 10, minLv: 10, maxLv: 25, mult: 2.6,
+      monsters: [['bat', 4], ['wisp', 3], ['golem', 3]], count: 18, boss: 'warden', bgm: 'ruins',
     },
     spire: {
-      id: 'spire', name: 'Ember Spire', thai: 'หอคอยเพลิงอัคคี', w: 64, h: 48, theme: 'spire', rec: 9, mult: 5.2,
-      monsters: [['imp', 3], ['obsidian', 2], ['hound', 3]], count: 20, boss: 'wyrm', bgm: 'spire',
+      id: 'spire', name: 'Ember Spire', thai: 'หอคอยเพลิงอัคคี', w: 64, h: 48, theme: 'spire', rec: 25, minLv: 25, maxLv: 50, mult: 5.2,
+      monsters: [['imp', 4], ['hound', 3], ['obsidian', 3]], count: 20, boss: 'wyrm', bgm: 'spire',
     },
   };
   var ZONE_ORDER = ['meadow', 'ruins', 'spire'];
 
   // Quest chain
   var QUESTS = [
-    { id: 'q1', title: 'เมือกเขียวรุกทุ่ง', desc: 'กำจัด Moss Slime ในทุ่งหญ้าเขียวขจี', zone: 'meadow', goals: [{ kind: 'kill', target: 'slime', count: 8 }], reward: { exp: 90, gold: 80, shards: 1, potions: 2 } },
-    { id: 'q2', title: 'ปราบผู้บุกรุกป่า', desc: 'จัดการ Thorn Boar และ Sprout Shaman ที่ป่วนทุ่งหญ้า', zone: 'meadow', goals: [{ kind: 'kill', target: 'boar', count: 5 }, { kind: 'kill', target: 'shaman', count: 4 }], reward: { exp: 180, gold: 140, shards: 2, potions: 2 } },
-    { id: 'q3', title: 'ราชาเมือกมอส', desc: 'บุกแท่นบูชาทางเหนือของทุ่งหญ้าแล้วโค่น King Moss Slime', zone: 'meadow', goals: [{ kind: 'boss', target: 'mossking', count: 1 }], reward: { exp: 300, gold: 260, shards: 3, potions: 3 } },
-    { id: 'q4', title: 'เสียงกระซิบในซากปรัก', desc: 'สำรวจซากปรักหักพังแสงจันทร์และกำจัดมอนสเตอร์ 14 ตัว', zone: 'ruins', goals: [{ kind: 'zoneKill', target: 'ruins', count: 14 }], reward: { exp: 520, gold: 380, shards: 3, potions: 3 } },
-    { id: 'q5', title: 'ผู้พิทักษ์อีเธอร์', desc: 'ทำลาย Aether Warden ผู้คุมแท่นศิลารูน', zone: 'ruins', goals: [{ kind: 'boss', target: 'warden', count: 1 }], reward: { exp: 900, gold: 700, shards: 5, potions: 4 } },
-    { id: 'q6', title: 'เปลวเพลิงแห่งยอดหอคอย', desc: 'ฝ่าศัตรู 12 ตัวในหอคอยเพลิงและโค่น Ignis Wyrmlord', zone: 'spire', goals: [{ kind: 'zoneKill', target: 'spire', count: 12 }, { kind: 'boss', target: 'wyrm', count: 1 }], reward: { exp: 2000, gold: 1500, shards: 8, potions: 5 } },
+    { id: 'q1', title: 'เมือกเขียวรุกทุ่ง', desc: 'กำจัด Moss Slime ในทุ่งหญ้าเขียวขจี', zone: 'meadow', goals: [{ kind: 'kill', target: 'slime', count: 8 }], reward: { exp: 115, gold: 100, shards: 1, potions: 2 } },
+    { id: 'q2', title: 'ปราบผู้บุกรุกป่า', desc: 'จัดการ Thorn Boar และ Sprout Shaman ที่ป่วนทุ่งหญ้า', zone: 'meadow', goals: [{ kind: 'kill', target: 'boar', count: 5 }, { kind: 'kill', target: 'shaman', count: 4 }], reward: { exp: 380, gold: 240, shards: 2, potions: 2 } },
+    { id: 'q3', title: 'ราชาเมือกมอส', desc: 'บุกแท่นบูชาทางเหนือของทุ่งหญ้าแล้วโค่น King Moss Slime', zone: 'meadow', goals: [{ kind: 'boss', target: 'mossking', count: 1 }], reward: { exp: 900, gold: 480, shards: 3, potions: 3 } },
+    { id: 'q4', title: 'เสียงกระซิบในซากปรัก', desc: 'สำรวจซากปรักหักพังแสงจันทร์และกำจัดมอนสเตอร์ 14 ตัว', zone: 'ruins', goals: [{ kind: 'zoneKill', target: 'ruins', count: 14 }], reward: { exp: 2600, gold: 900, shards: 4, potions: 3 } },
+    { id: 'q5', title: 'ผู้พิทักษ์อีเธอร์', desc: 'ทำลาย Aether Warden ผู้คุมแท่นศิลารูน', zone: 'ruins', goals: [{ kind: 'boss', target: 'warden', count: 1 }], reward: { exp: 5200, gold: 1600, shards: 6, potions: 4 } },
+    { id: 'q6', title: 'เปลวเพลิงแห่งยอดหอคอย', desc: 'ฝ่าศัตรู 12 ตัวในหอคอยเพลิงและโค่น Ignis Wyrmlord', zone: 'spire', goals: [{ kind: 'zoneKill', target: 'spire', count: 12 }, { kind: 'boss', target: 'wyrm', count: 1 }], reward: { exp: 14000, gold: 3800, shards: 10, potions: 5 } },
   ];
 
   function bountyFor(level) {
-    var zone = level >= 9 ? 'spire' : level >= 5 ? 'ruins' : 'meadow';
+    var zone = level >= 25 ? 'spire' : level >= 10 ? 'ruins' : 'meadow';
     return {
       id: 'bounty',
       title: 'ค่าหัวกิลด์: ' + ZONES[zone].name,
@@ -206,7 +245,7 @@
       zone: zone,
       repeatable: true,
       goals: [{ kind: 'zoneKill', target: zone, count: 20 }],
-      reward: { exp: Math.round(expToNext(level) * 0.35), gold: 60 + level * 30, shards: 2 + Math.floor(level / 4), potions: 1 },
+      reward: { exp: Math.round(expToNext(level) * 0.35 * 1.25), gold: Math.round((80 + level * 42) * 1.25), shards: 2 + Math.floor(level / 6), potions: 1 },
     };
   }
 
@@ -326,6 +365,8 @@
     MAX_LEVEL: MAX_LEVEL,
     MAX_SKILL_RANK: MAX_SKILL_RANK,
     expToNext: expToNext,
+    monsterStats: monsterStats,
+    bossStats: bossStats,
     weaponPower: weaponPower,
     totalStats: totalStats,
     derive: derive,

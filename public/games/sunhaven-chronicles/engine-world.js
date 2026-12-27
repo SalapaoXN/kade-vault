@@ -72,9 +72,12 @@
     return p.moveAng;
   }
 
-  function hurtPlayer(raw) {
+  function hurtPlayer(raw, srcLevel) {
     var p = G.player;
     if (!p || p.iframes > 0 || G.dead || G.zoneId === 'town') return;
+    if (srcLevel != null && srcLevel - G.save.level >= 3) {
+      raw *= 1 + (srcLevel - G.save.level - 2) * 0.2;
+    }
     var dmg = (raw * 60) / (60 + G.d.def);
     if (p.aegis > 0) dmg *= 0.35;
     dmg = Math.max(1, Math.round(dmg * rand(0.9, 1.1)));
@@ -96,13 +99,18 @@
   function damageEnemy(e, base, opts) {
     if (e.dead || e.hidden) return 0;
     opts = opts || {};
+    var gap = (e.level || 1) - G.save.level;
+    var penalized = gap >= 3;
     var crit = !opts.noCrit && Math.random() < G.d.crit;
-    var dmg = Math.max(1, Math.round(base * rand(0.9, 1.1) * (crit ? G.d.critMult : 1)));
+    var raw = base * rand(0.9, 1.1) * (crit ? G.d.critMult : 1);
+    if (penalized) raw *= Math.max(0.15, 1 - (gap - 2) * 0.22);
+    var dmg = Math.max(1, Math.round(raw));
     e.hp -= dmg;
     e.flash = 0.1;
     e.aggro = true;
     if (!opts.noReward) e.hitByPlayer = true;
-    floater(e.x, e.y - (e.kind === 'boss' ? e.r * 2 + 8 : 18), String(dmg), crit ? '#FFD23F' : opts.color || '#FFFFFF', crit);
+    var flColor = penalized ? '#9AA0A6' : crit ? '#FFD23F' : opts.color || '#FFFFFF';
+    floater(e.x, e.y - (e.kind === 'boss' ? e.r * 2 + 8 : 18), String(dmg), flColor, crit && !penalized);
     if (crit) {
       A.play('crit');
       G.hitstop = Math.max(G.hitstop, 0.035);
@@ -507,12 +515,15 @@
     var z = D.ZONES[G.zoneId];
     var mult = z.mult || 1;
     var elite = !!(opts && opts.elite);
-    var hpVal = Math.round(def.hp * mult * (elite ? 2.2 : 1));
+    var lvRange = def.lvRange || [z.minLv || 1, z.maxLv || 1];
+    var level = opts && opts.level != null ? opts.level : Math.round((lvRange[0] + lvRange[1]) / 2);
+    var st = D.monsterStats(def, level);
+    var hpVal = Math.round(st.hp * (elite ? 2.2 : 1));
     var e = {
-      kind: 'mon', id: id, def: def, x: x, y: y, r: elite ? Math.round(def.radius * 1.25) : def.radius,
-      hp: hpVal, maxHp: hpVal, atk: def.atk * mult * (elite ? 1.35 : 1), speed: def.speed,
+      kind: 'mon', id: id, def: def, level: st.level, x: x, y: y, r: elite ? Math.round(def.radius * 1.25) : def.radius,
+      hp: hpVal, maxHp: hpVal, atk: st.atk * (elite ? 1.35 : 1), gold: st.gold, speed: def.speed,
       ai: def.ai, st: 'idle', t: rand(0.2, 1.2), cd: rand(0.6, 1.6), vx: 0, vy: 0, slow: 0, stun: 0, flash: 0, face: 1,
-      homeX: x, homeY: y, aggro: !!(opts && opts.aggro), contactCd: 0, exp: Math.round(def.exp * mult * (elite ? 2.5 : 1)), mult: mult,
+      homeX: x, homeY: y, aggro: !!(opts && opts.aggro), contactCd: 0, exp: Math.round(st.exp * (elite ? 2.5 : 1)), mult: mult,
       sprite: 'mon:' + def.sprite + (def.tint ? ':' + def.tint : ''), bob: rand(0, 6), wx: x, wy: y, wt: 0,
       minion: !!(opts && opts.minion), spawnT: 0.4,
       elite: elite, scale: elite ? 1.35 : 1,
@@ -525,11 +536,19 @@
     var z = D.ZONES[G.zoneId];
     var pt = H.randomOpenPoint(170, true);
     if (!pt) return;
-    var bag = [];
-    z.monsters.forEach(function (m) {
-      for (var i = 0; i < m[1]; i++) bag.push(m[0]);
+    var spawnY = G.map.spawn ? G.map.spawn.y : (G.map.h - 4) * T;
+    var arenaY = G.map.arena ? G.map.arena.y : 6 * T;
+    var t = clamp((spawnY - pt.y) / Math.max(1, spawnY - arenaY), 0, 1);
+    var ids = z.monsters.map(function (m) { return m[0]; }).sort(function (a, b) {
+      var ra = D.MONSTERS[a].lvRange || [1, 1];
+      var rb = D.MONSTERS[b].lvRange || [1, 1];
+      return (ra[0] + ra[1]) / 2 - (rb[0] + rb[1]) / 2;
     });
-    spawnEnemy(pick(bag), pt.x, pt.y, { elite: Math.random() < 0.1 });
+    var pos = clamp(t * (ids.length - 1) + rand(-0.45, 0.45), 0, ids.length - 1);
+    var id = ids[Math.round(pos)];
+    var lr = D.MONSTERS[id].lvRange || [z.minLv || 1, z.maxLv || 1];
+    var lv = clamp(Math.round(lr[0] + (lr[1] - lr[0]) * clamp(t + rand(-0.2, 0.2), 0, 1)), lr[0], lr[1]);
+    spawnEnemy(id, pt.x, pt.y, { level: lv, elite: Math.random() < 0.1 });
   }
 
   function enemyTarget(e) {
@@ -556,7 +575,7 @@
 
   function enemyShoot(e, tx, ty, speed, color, dmgMult, spread) {
     var a = Math.atan2(ty - (e.y - 6), tx - e.x) + (spread || 0);
-    G.projectiles.push({ team: 'e', x: e.x, y: e.y - 6, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: 3, dmg: e.atk * (dmgMult || 1), life: 2.6, color: color || '#FF6B6B' });
+    G.projectiles.push({ team: 'e', x: e.x, y: e.y - 6, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: 3, dmg: e.atk * (dmgMult || 1), life: 2.6, color: color || '#FF6B6B', srcLevel: e.level });
   }
 
   function updateEnemy(e, dt) {
@@ -604,18 +623,38 @@
     }
     switch (e.ai) {
       case 'hopper':
-        e.t -= dt;
-        if (e.t <= 0) {
-          var ha = angTo(e, tgt) + rand(-0.35, 0.35);
-          e.vx = Math.cos(ha) * spd * 2.8;
-          e.vy = Math.sin(ha) * spd * 2.8;
-          e.hopT = 0.35;
-          e.t = rand(0.75, 1.1);
-          e.face = e.vx > 0 ? 1 : -1;
-        }
-        if (e.hopT > 0) {
+        if (e.st === 'wind') {
+          e.wt -= dt;
+          if (e.wt <= 0) {
+            e.st = 'hop';
+            e.hopT = 0.35;
+            e.vx = (e.tx - e.x) / 0.35;
+            e.vy = (e.ty - e.y) / 0.35;
+          }
+        } else if (e.st === 'hop') {
           e.hopT -= dt;
           H.moveEntity(e, e.vx * dt, e.vy * dt);
+          if (e.hopT <= 0) {
+            e.hopT = 0;
+            e.st = 'idle';
+            e.t = rand(0.75, 1.15);
+            particles(e.x, e.y, '#C9A36B', 8, 50, 0.3, 2);
+            effect({ type: 'ring', x: e.x, y: e.y, r: e.r + 14, life: 0.22, color: '#E6482E' });
+            if (Math.hypot(p.x - e.x, p.y - e.y) <= e.r + 14 + p.r) {
+              hurtPlayer(e.atk, e.level);
+            }
+          }
+        } else {
+          e.t -= dt;
+          if (e.t <= 0) {
+            var ha = angTo(e, tgt) + rand(-0.2, 0.2);
+            var hdist = Math.min(Math.max(24, d), spd * 2.8 * 0.35);
+            e.tx = e.x + Math.cos(ha) * hdist;
+            e.ty = e.y + Math.sin(ha) * hdist;
+            e.face = e.tx >= e.x ? 1 : -1;
+            e.st = 'wind';
+            e.wt = 0.35;
+          }
         }
         break;
       case 'charger':
@@ -624,11 +663,16 @@
           if (e.wt <= 0) {
             e.st = 'charge';
             e.ct = 0.5;
+            e.hitOnce = false;
           }
         } else if (e.st === 'charge') {
           H.moveEntity(e, Math.cos(e.ca) * spd * 4.4 * dt, Math.sin(e.ca) * spd * 4.4 * dt);
           e.ct -= dt;
           if (Math.random() < 0.5) particles(e.x, e.y, '#C9A36B', 1, 20, 0.3, 2);
+          if (!e.hitOnce && dp < e.r + p.r + 2) {
+            e.hitOnce = true;
+            hurtPlayer(e.atk * 1.4, e.level);
+          }
           if (e.ct <= 0 || e.hitWall) {
             e.st = 'rest';
             e.rt = 0.8;
@@ -648,22 +692,34 @@
         }
         break;
       case 'ranged':
-        if (d > 115) moveToward(e, tgt.x, tgt.y, spd, dt);
-        else if (d < 70) moveToward(e, e.x * 2 - tgt.x, e.y * 2 - tgt.y, spd, dt);
-        else {
-          e.strafe = e.strafe || (Math.random() < 0.5 ? 1 : -1);
-          var sa = angTo(e, tgt) + (Math.PI / 2) * e.strafe;
-          H.moveEntity(e, Math.cos(sa) * spd * 0.6 * dt, Math.sin(sa) * spd * 0.6 * dt);
-          if (e.hitWall || Math.random() < 0.005) e.strafe *= -1;
-        }
-        e.face = tgt.x > e.x ? 1 : -1;
-        e.cd -= dt;
-        if (e.cd <= 0 && d < 175) {
-          e.cd = rand(1.6, 2.3);
-          e.windT = 0.25;
-          enemyShoot(e, tgt.x, tgt.y - 6, e.def.shot.speed, e.def.shot.color, 1);
-          if (e.mult > 2) enemyShoot(e, tgt.x, tgt.y - 6, e.def.shot.speed, e.def.shot.color, 0.8, 0.28);
-          if (e.mult > 4) enemyShoot(e, tgt.x, tgt.y - 6, e.def.shot.speed, e.def.shot.color, 0.8, -0.28);
+        if (e.st === 'wind') {
+          e.wt -= dt;
+          if (e.wt <= 0) {
+            var aimX = e.x + Math.cos(e.ca) * 60;
+            var aimY = e.y - 6 + Math.sin(e.ca) * 60;
+            enemyShoot(e, aimX, aimY, e.def.shot.speed, e.def.shot.color, 1);
+            if (e.mult > 2) enemyShoot(e, aimX, aimY, e.def.shot.speed, e.def.shot.color, 0.8, 0.28);
+            if (e.mult > 4) enemyShoot(e, aimX, aimY, e.def.shot.speed, e.def.shot.color, 0.8, -0.28);
+            e.st = 'idle';
+            e.cd = rand(1.6, 2.3);
+          }
+        } else {
+          if (d > 115) moveToward(e, tgt.x, tgt.y, spd, dt);
+          else if (d < 70) moveToward(e, e.x * 2 - tgt.x, e.y * 2 - tgt.y, spd, dt);
+          else {
+            e.strafe = e.strafe || (Math.random() < 0.5 ? 1 : -1);
+            var sa = angTo(e, tgt) + (Math.PI / 2) * e.strafe;
+            H.moveEntity(e, Math.cos(sa) * spd * 0.6 * dt, Math.sin(sa) * spd * 0.6 * dt);
+            if (e.hitWall || Math.random() < 0.005) e.strafe *= -1;
+          }
+          e.face = tgt.x > e.x ? 1 : -1;
+          e.cd -= dt;
+          if (e.cd <= 0 && d < 175) {
+            e.st = 'wind';
+            e.wt = 0.45;
+            e.ca = Math.atan2(tgt.y - 6 - (e.y - 6), tgt.x - e.x);
+            e.face = Math.cos(e.ca) >= 0 ? 1 : -1;
+          }
         }
         break;
       case 'slammer':
@@ -682,20 +738,47 @@
             e.st = 'wind';
             e.wt = 0.65;
             e.cd = 2.4;
-            G.hazards.push({ kind: 'circle', x: e.x, y: e.y - 2, r: 32, delay: 0.65, dmg: e.atk * 1.35, color: '#FF9A3D', small: true });
+            G.hazards.push({ kind: 'circle', x: e.x, y: e.y - 2, r: 32, delay: 0.65, dmg: e.atk * 1.35, color: '#FF9A3D', small: true, srcLevel: e.level });
           } else moveToward(e, tgt.x, tgt.y, spd, dt);
         }
         break;
       case 'chaser':
-        var ca = angTo(e, tgt) + Math.sin(G.time * 5 + e.bob) * 0.55;
-        H.moveEntity(e, Math.cos(ca) * spd * dt, Math.sin(ca) * spd * dt);
-        e.face = Math.cos(ca) > 0 ? 1 : -1;
+        if (e.st === 'wind') {
+          e.wt -= dt;
+          if (e.wt <= 0) {
+            e.st = 'lunge';
+            e.lt = 0.22;
+            e.hitOnce = false;
+          }
+        } else if (e.st === 'lunge') {
+          e.lt -= dt;
+          H.moveEntity(e, Math.cos(e.ca) * spd * 3.1 * dt, Math.sin(e.ca) * spd * 3.1 * dt);
+          if (!e.hitOnce && dp < e.r + p.r + 3) {
+            e.hitOnce = true;
+            hurtPlayer(e.atk, e.level);
+          }
+          if (e.lt <= 0 || e.hitWall) {
+            e.st = 'rest';
+            e.rt = 0.55;
+            e.cd = rand(1.1, 1.6);
+          }
+        } else if (e.st === 'rest') {
+          e.rt -= dt;
+          if (e.rt <= 0) e.st = 'idle';
+        } else {
+          e.cd -= dt;
+          if (d < 46 && e.cd <= 0) {
+            e.st = 'wind';
+            e.wt = 0.35;
+            e.ca = angTo(e, tgt);
+            e.face = Math.cos(e.ca) >= 0 ? 1 : -1;
+          } else {
+            var ca = angTo(e, tgt) + Math.sin(G.time * 5 + e.bob) * 0.55;
+            H.moveEntity(e, Math.cos(ca) * spd * dt, Math.sin(ca) * spd * dt);
+            e.face = Math.cos(ca) > 0 ? 1 : -1;
+          }
+        }
         break;
-    }
-    // contact damage
-    if (dp < e.r + p.r + 2 && e.contactCd <= 0) {
-      hurtPlayer(e.atk * (e.st === 'charge' ? 1.4 : 1));
-      e.contactCd = 0.85;
     }
   }
 
@@ -738,7 +821,7 @@
     G.streakT = 10;
     var streakMult = G.streak >= 10 ? 1.3 : G.streak >= 5 ? 1.15 : 1;
     gainExp(Math.round(e.exp * streakMult));
-    var g = randi(e.def.gold[0], e.def.gold[1]) * e.mult * (e.elite ? 2.5 : 1) * streakMult;
+    var g = randi(e.gold[0], e.gold[1]) * (e.elite ? 2.5 : 1) * streakMult;
     var coins = g > 20 ? 3 : g > 8 ? 2 : 1;
     for (var i = 0; i < coins; i++) dropLoot(e.x, e.y, 'gold', Math.max(1, Math.round(g / coins)));
     if (e.elite) {
@@ -781,8 +864,9 @@
     var z = D.ZONES[G.zoneId];
     var def = D.BOSSES[z.boss];
     var a = G.map.arena;
+    var st = D.bossStats(def);
     var b = {
-      kind: 'boss', id: def.id, def: def, x: a.x, y: a.y - 12, r: def.radius, hp: def.hp, maxHp: def.hp, atk: def.atk, speed: def.speed,
+      kind: 'boss', id: def.id, def: def, level: st.level, x: a.x, y: a.y - 12, r: def.radius, hp: st.hp, maxHp: st.hp, atk: st.atk, exp: st.exp, gold: st.gold, speed: def.speed,
       scale: def.scale, sprite: 'mon:' + def.sprite + (def.tint ? ':' + def.tint : def.id === 'mossking' ? ':kingslime' : ''),
       t: 1.6, flash: 0, face: 1, stun: 0, slow: 0, contactCd: 0, phase2: false, hop: 0, hidden: false, charging: null, bob: 0, spawnT: 0.8, lastPat: '',
     };
@@ -823,7 +907,7 @@
             ty = b.y;
           }
         }
-        G.hazards.push({ kind: 'circle', x: tx, y: ty, r: 42, delay: 0.95, dmg: b.atk * 1.5, color: b.def.color });
+        G.hazards.push({ kind: 'circle', x: tx, y: ty, r: 42, delay: 0.95, dmg: b.atk * 1.5, color: b.def.color, srcLevel: b.level });
         b.jump = { sx: b.x, sy: b.y, tx: tx, ty: ty, t: 0, dur: 0.95 };
         schedule(0.95, function () {
           if (b.dead) return;
@@ -861,15 +945,15 @@
         return 0.6;
       case 'circleRain':
         n = ph ? 8 : 5;
-        G.hazards.push({ kind: 'circle', x: p.x, y: p.y, r: 26, delay: 1.0, dmg: b.atk * 1.25, color: b.def.color });
-        for (i = 1; i < n; i++) G.hazards.push({ kind: 'circle', x: p.x + rand(-70, 70), y: p.y + rand(-55, 55), r: 26, delay: rand(0.8, 1.4), dmg: b.atk * 1.25, color: b.def.color });
+        G.hazards.push({ kind: 'circle', x: p.x, y: p.y, r: 26, delay: 1.0, dmg: b.atk * 1.25, color: b.def.color, srcLevel: b.level });
+        for (i = 1; i < n; i++) G.hazards.push({ kind: 'circle', x: p.x + rand(-70, 70), y: p.y + rand(-55, 55), r: 26, delay: rand(0.8, 1.4), dmg: b.atk * 1.25, color: b.def.color, srcLevel: b.level });
         return 0.8;
       case 'laserCross':
         var base = ph && Math.random() < 0.5 ? Math.PI / 4 : 0;
-        for (i = 0; i < 4; i++) G.hazards.push({ kind: 'line', x: b.x, y: b.y - 10, ang: base + (i * Math.PI) / 2, len: 260, w: 16, delay: 1.0, linger: 0.35, dmg: b.atk * 1.5, color: b.def.color });
+        for (i = 0; i < 4; i++) G.hazards.push({ kind: 'line', x: b.x, y: b.y - 10, ang: base + (i * Math.PI) / 2, len: 260, w: 16, delay: 1.0, linger: 0.35, dmg: b.atk * 1.5, color: b.def.color, srcLevel: b.level });
         if (ph) schedule(1.2, function () {
           if (b.dead) return;
-          for (var j = 0; j < 4; j++) G.hazards.push({ kind: 'line', x: b.x, y: b.y - 10, ang: base + Math.PI / 4 + (j * Math.PI) / 2, len: 260, w: 16, delay: 0.9, linger: 0.35, dmg: b.atk * 1.5, color: b.def.color });
+          for (var j = 0; j < 4; j++) G.hazards.push({ kind: 'line', x: b.x, y: b.y - 10, ang: base + Math.PI / 4 + (j * Math.PI) / 2, len: 260, w: 16, delay: 0.9, linger: 0.35, dmg: b.atk * 1.5, color: b.def.color, srcLevel: b.level });
         });
         b.root = ph ? 2.4 : 1.4;
         return ph ? 1.8 : 1.2;
@@ -897,12 +981,12 @@
       case 'cone':
         var ca = angTo(b, p);
         b.face = Math.cos(ca) > 0 ? 1 : -1;
-        G.hazards.push({ kind: 'cone', x: b.x, y: b.y - 10, ang: ca, len: 140, spread: ph ? 1.25 : 0.95, delay: 0.85, dmg: b.atk * 1.6, color: '#FF7A2C', fire: true });
+        G.hazards.push({ kind: 'cone', x: b.x, y: b.y - 10, ang: ca, len: 140, spread: ph ? 1.25 : 0.95, delay: 0.85, dmg: b.atk * 1.6, color: '#FF7A2C', fire: true, srcLevel: b.level });
         b.root = 1.1;
         return 1.0;
       case 'charge':
         var cha = angTo(b, p);
-        G.hazards.push({ kind: 'line', x: b.x, y: b.y - 6, ang: cha, len: 220, w: 30, delay: 0.7, dmg: 0, color: '#FF7A2C' });
+        G.hazards.push({ kind: 'line', x: b.x, y: b.y - 6, ang: cha, len: 220, w: 30, delay: 0.7, dmg: 0, color: '#FF7A2C', srcLevel: b.level });
         schedule(0.7, function () {
           if (b.dead) return;
           b.charging = { ang: cha, t: 0.58, hit: false };
@@ -915,7 +999,7 @@
   }
 
   function bossShot(b, a, speed, mult) {
-    G.projectiles.push({ team: 'e', x: b.x, y: b.y - 14, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: 4, dmg: b.atk * mult, life: 3.5, color: b.def.color, big: true });
+    G.projectiles.push({ team: 'e', x: b.x, y: b.y - 14, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: 4, dmg: b.atk * mult, life: 3.5, color: b.def.color, big: true, srcLevel: b.level });
   }
 
   function updateBoss(b, dt) {
@@ -956,7 +1040,7 @@
       particles(b.x, b.y, '#FF9A3D', 2, 40, 0.3, 3);
       if (!C.hit && dist(b, p) < b.r + p.r + 4) {
         C.hit = true;
-        hurtPlayer(b.atk * 1.4);
+        hurtPlayer(b.atk * 1.4, b.level);
       }
       if (C.t <= 0 || b.hitWall) {
         b.charging = null;
@@ -983,7 +1067,7 @@
       b.t = (b.phase2 ? 1.5 : 2.2) + (extra || 0);
     }
     if (!b.hidden && dist(b, p) < b.r + p.r && b.contactCd <= 0) {
-      hurtPlayer(b.atk * 0.9);
+      hurtPlayer(b.atk * 0.9, b.level);
       b.contactCd = 1;
     }
   }
@@ -1018,7 +1102,7 @@
       if (!hz.fired && hz.age >= hz.delay) {
         hz.fired = true;
         hz.fireAge = 0;
-        if (hz.dmg > 0 && hazardHits(hz, p)) hurtPlayer(hz.dmg);
+        if (hz.dmg > 0 && hazardHits(hz, p)) hurtPlayer(hz.dmg, hz.srcLevel);
         if (hz.kind === 'circle') {
           particles(hz.x, hz.y, hz.color, hz.small ? 8 : 14, 90, 0.4, 2);
           if (!hz.small) A.play('slam');
@@ -1036,7 +1120,7 @@
         hz.fireAge += dt;
         if (hz.linger && hz.fireAge < hz.linger && hz.dmg > 0 && !hz.hitOnce && hazardHits(hz, p)) {
           hz.hitOnce = true;
-          hurtPlayer(hz.dmg * 0.5);
+          hurtPlayer(hz.dmg * 0.5, hz.srcLevel);
         }
         if (hz.fireAge > (hz.linger || 0.25)) G.hazards.splice(i, 1);
       }
@@ -1048,6 +1132,7 @@
     var p = G.player;
     for (var i = G.projectiles.length - 1; i >= 0; i--) {
       var pr = G.projectiles[i];
+      if (!pr) continue;
       pr.x += pr.vx * dt;
       pr.y += pr.vy * dt;
       pr.life -= dt;
@@ -1072,7 +1157,7 @@
         }
       } else if (!dead && pr.team === 'e') {
         if (Math.hypot(p.x - pr.x, p.y - 6 - pr.y) <= p.r + pr.r) {
-          hurtPlayer(pr.dmg);
+          hurtPlayer(pr.dmg, pr.srcLevel);
           dead = true;
         }
       }

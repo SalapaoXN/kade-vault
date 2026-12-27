@@ -243,18 +243,18 @@
     G.boss = null;
     G.bossTimer = 60;
     G.hazards = [];
-    G.projectiles = G.projectiles.filter(function (pr) {
-      return pr.team !== 'e';
+    G.projectiles.forEach(function (pr) {
+      if (pr.team === 'e') pr.life = 0;
     });
     el.boss.classList.add('is-hidden');
     if (A.setBgm) A.setBgm(G.zoneId);
     G.save.bossKills[def.id] = (G.save.bossKills[def.id] || 0) + 1;
-    var g = randi(def.gold[0], def.gold[1]);
+    var g = randi(b.gold[0], b.gold[1]);
     for (var i = 0; i < 8; i++) H.dropLoot(b.x, b.y, 'gold', Math.round(g / 8));
     for (var j = 0; j < def.shards; j++) H.dropLoot(b.x, b.y, 'shard', 1);
     H.dropLoot(b.x, b.y, 'potion', 2);
-    H.gainExp(def.exp);
-    toast('ปราบ ' + def.name + ' สำเร็จ!', '+' + def.exp + ' EXP • +' + def.shards + ' Shards', 'level');
+    H.gainExp(b.exp);
+    toast('ปราบ ' + def.name + ' สำเร็จ!', '+' + b.exp + ' EXP • +' + def.shards + ' Shards', 'level');
     H.chat('ระบบ', G.save.name + ' ปราบ ' + def.name + ' สำเร็จ!', true);
     A.play('levelUp');
     G.shake = 10;
@@ -1311,21 +1311,75 @@
       }
     });
 
-    // charger enemy ground telegraphs
+    // enemy attack telegraphs
     G.enemies.forEach(function (e) {
-      if (e.dead || e.hidden || e.ai !== 'charger' || e.st !== 'wind') return;
-      var len = e.speed * 4.4 * 0.5;
-      var w = e.r * 2 + 2;
-      var pulse = 0.25 + 0.15 * Math.sin(G.time * 24);
-      ctx.save();
-      ctx.translate(e.x, e.y - 2);
-      ctx.rotate(e.ca);
-      ctx.fillStyle = 'rgba(230,72,46,' + pulse + ')';
-      ctx.fillRect(0, -w / 2, len, w);
-      ctx.strokeStyle = '#E6482E';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(0, -w / 2, len, w);
-      ctx.restore();
+      if (e.dead || e.hidden || e.kind !== 'mon') return;
+      if (e.ai === 'charger' && e.st === 'wind') {
+        var len = e.speed * 4.4 * 0.5;
+        var w = e.r * 2 + 2;
+        var pulse = 0.25 + 0.15 * Math.sin(G.time * 24);
+        ctx.save();
+        ctx.translate(e.x, e.y - 2);
+        ctx.rotate(e.ca);
+        ctx.fillStyle = 'rgba(230,72,46,' + pulse + ')';
+        ctx.fillRect(0, -w / 2, len, w);
+        ctx.strokeStyle = '#E6482E';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(0, -w / 2, len, w);
+        ctx.restore();
+      } else if (e.ai === 'hopper' && (e.st === 'wind' || e.st === 'hop')) {
+        var hr = e.r + 14;
+        var hp = e.st === 'wind' ? clamp(1 - e.wt / 0.35, 0, 1) : 1;
+        ctx.save();
+        ctx.fillStyle = 'rgba(230,72,46,0.18)';
+        ctx.beginPath();
+        ctx.arc(e.tx, e.ty, hr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#E6482E';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(230,72,46,0.32)';
+        ctx.beginPath();
+        ctx.arc(e.tx, e.ty, hr * hp, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (e.ai === 'ranged' && e.st === 'wind') {
+        var rp = clamp(1 - e.wt / 0.45, 0, 1);
+        var ox = e.x + Math.cos(e.ca) * 7;
+        var oy = e.y - 6 + Math.sin(e.ca) * 7;
+        var scol = (e.def.shot && e.def.shot.color) || '#FF6B6B';
+        ctx.save();
+        ctx.strokeStyle = scol;
+        ctx.globalAlpha = 0.25 + rp * 0.35;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(ox, oy);
+        ctx.lineTo(ox + Math.cos(e.ca) * 130, oy + Math.sin(e.ca) * 130);
+        ctx.stroke();
+        ctx.globalAlpha = 0.75;
+        ctx.fillStyle = scol;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 2 + rp * 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(ox, oy, 0.8 + rp * 1.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (e.ai === 'chaser' && e.st === 'wind') {
+        var llen = e.speed * 3.1 * 0.22;
+        var lw = e.r * 2 + 2;
+        var lpulse = 0.22 + 0.14 * Math.sin(G.time * 24);
+        ctx.save();
+        ctx.translate(e.x, e.y - 2);
+        ctx.rotate(e.ca);
+        ctx.fillStyle = 'rgba(230,72,46,' + lpulse + ')';
+        ctx.fillRect(0, -lw / 2, llen, lw);
+        ctx.strokeStyle = '#E6482E';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(0, -lw / 2, llen, lw);
+        ctx.restore();
+      }
     });
 
     // auto-aim target reticle under locked enemy
@@ -1491,7 +1545,13 @@
           ctx.restore();
         }
         var showHp = o.kind === 'mon' && o.hp < o.maxHp;
-        ctx.drawImage(sp3, Math.round(o.x - w / 2), Math.round(o.y - w + 1 - hop), w, w);
+        if (o.kind === 'mon' && o.ai === 'hopper' && o.st === 'wind') {
+          var sw = w * 1.18;
+          var sh = w * 0.78;
+          ctx.drawImage(sp3, Math.round(o.x - sw / 2), Math.round(o.y - sh + 1), sw, sh);
+        } else {
+          ctx.drawImage(sp3, Math.round(o.x - w / 2), Math.round(o.y - w + 1 - hop), w, w);
+        }
         if (o.elite) {
           var crx = Math.round(o.x);
           var cry = Math.round(o.y - w - 3 - hop - (showHp ? 5 : 0));
@@ -1513,8 +1573,8 @@
           ctx.fillRect(Math.round(o.x - 3 + Math.cos(G.time * 10) * 4), Math.round(o.y - w - 2), 2, 2);
           ctx.fillRect(Math.round(o.x + 1 - Math.cos(G.time * 10) * 4), Math.round(o.y - w - 2), 2, 2);
         }
-        if (o.kind === 'mon' && o.ai === 'charger' && o.st === 'wind') {
-          var wy = Math.round(o.y - w - 8 + Math.sin(G.time * 24) * 1.5);
+        if (o.kind === 'mon' && (o.ai === 'charger' || o.ai === 'chaser') && o.st === 'wind') {
+          var wy = Math.round(o.y - w - 8 - (showHp ? 4 : 0) - (o.elite ? 5 : 0) + Math.sin(G.time * 24) * 1.5);
           ctx.fillStyle = '#2B2233';
           ctx.fillRect(Math.round(o.x - 3), wy - 1, 6, 9);
           ctx.fillStyle = '#E6482E';
@@ -1657,6 +1717,33 @@
     (G.map.pads || []).forEach(function (pad) {
       drawTag(pad.x, pad.y - 14, pad.kind === 'return' ? 'กลับซันเฮเวน' : 'ประตูมิติ', '#7FE3F0', '#2B2233');
     });
+    if (G.save) {
+      var lfs = Math.round(9 * view.dpr);
+      ctx.font = '700 ' + lfs + 'px "Pixelify Sans", Kanit, sans-serif';
+      G.enemies.forEach(function (e) {
+        if (e.dead || e.hidden) return;
+        var elv = e.level || 1;
+        var diff = elv - G.save.level;
+        var lfg = diff >= 3 ? '#FF5A5A' : diff === 2 ? '#FFD23F' : '#FFF6E0';
+        var txt = 'Lv.' + elv + (diff >= 5 ? ' ☠' : '');
+        var ew = 16 * (e.scale || 1);
+        var showHp = e.kind === 'mon' && e.hp < e.maxHp;
+        var warn = e.kind === 'mon' && (e.ai === 'charger' || e.ai === 'chaser') && e.st === 'wind';
+        var ehop = e.hop || (e.ai === 'hopper' && e.hopT > 0 ? Math.sin((e.hopT / 0.35) * Math.PI) * 5 : 0);
+        var wy = e.y - ew - 4 - (showHp ? 5 : 0) - (e.elite ? 6 : 0) - (warn ? 11 : 0) - ehop;
+        var pt = toScreen(e.x, wy);
+        if (pt.x < -60 || pt.x > view.w + 60 || pt.y < -30 || pt.y > view.h + 30) return;
+        var tw = ctx.measureText(txt).width + 6 * view.dpr;
+        var th = lfs + 3 * view.dpr;
+        ctx.fillStyle = 'rgba(43,34,51,0.78)';
+        ctx.fillRect(pt.x - tw / 2, pt.y - th, tw, th);
+        ctx.strokeStyle = diff >= 3 ? '#FF5A5A' : '#2B2233';
+        ctx.lineWidth = Math.max(1, view.dpr * 0.8);
+        ctx.strokeRect(pt.x - tw / 2, pt.y - th, tw, th);
+        ctx.fillStyle = lfg;
+        ctx.fillText(txt, pt.x, pt.y - 1.5 * view.dpr);
+      });
+    }
 
     // floating damage / loot numbers
     G.floaters.forEach(function (fl) {
@@ -1751,11 +1838,15 @@
   // ---------- main loop ----------
   var lastT = performance.now();
   function loop(now) {
+    requestAnimationFrame(loop);
     var dt = Math.min(0.05, (now - lastT) / 1000);
     lastT = now;
-    step(dt);
-    render();
-    requestAnimationFrame(loop);
+    try {
+      step(dt);
+      render();
+    } catch (err) {
+      console.error(err);
+    }
   }
   requestAnimationFrame(loop);
 
