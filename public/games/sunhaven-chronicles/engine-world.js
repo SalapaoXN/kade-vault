@@ -166,9 +166,8 @@
       effect({ type: 'slash', x: p.x, y: p.y - 6, ang: p.aim, r: range, arc: arc, life: finisher ? 0.22 : 0.18, color: finisher ? '#FFE9A8' : '#FFFFFF', heavy: finisher });
     } else {
       if (finisher) {
-        shootPlayerProjectile(atk.type, p.aim - 0.09, dmg, atk.speed, atk.life);
-        shootPlayerProjectile(atk.type, p.aim + 0.09, dmg, atk.speed, atk.life);
-        G.hitstop = Math.max(G.hitstop, 0.03);
+        shootPlayerProjectile(atk.type, p.aim - 0.09, dmg * 0.72, atk.speed, atk.life);
+        shootPlayerProjectile(atk.type, p.aim + 0.09, dmg * 0.72, atk.speed, atk.life);
         particles(p.x + Math.cos(p.aim) * 8, p.y - 6 + Math.sin(p.aim) * 8, atk.type === 'bolt' ? '#9ED8F5' : '#FFE9A8', 7, 80, 0.25, 2);
         A.play(atk.type === 'bolt' ? 'cast' : 'crit');
       } else {
@@ -380,6 +379,11 @@
     p.potionCd -= dt;
     p.swingT -= dt;
     p.aegis -= dt;
+    p.dashGhostT -= dt;
+    if (p.comboT > 0) {
+      p.comboT -= dt;
+      if (p.comboT <= 0) p.combo = 0;
+    }
     for (var i = 0; i < 3; i++) p.skillCd[i] -= dt;
 
     // regen
@@ -437,7 +441,18 @@
     if (p.dashT > 0) {
       p.dashT -= dt;
       H.moveEntity(p, p.dashDx * 270 * dt, p.dashDy * 270 * dt);
-      if (Math.random() < 0.8) G.particles.push({ x: p.x + rand(-3, 3), y: p.y - rand(0, 10), vx: 0, vy: 0, life: 0.25, max: 0.25, color: 'rgba(255,255,255,0.8)', size: 3, grav: 0 });
+      if (p.dashGhostT <= 0) {
+        p.dashGhostT = 0.04;
+        effect({
+          type: 'afterimage',
+          x: p.x,
+          y: p.y,
+          sprite: 'hero:' + G.save.classId,
+          frame: p.moving && Math.floor(p.walkT) % 2,
+          flip: p.face < 0,
+          life: 0.22,
+        });
+      }
     } else if (p.moving) {
       var spd = G.d.move * (p.barrage > 0 ? 0.6 : 1) * (p.swingT > 0 ? 0.75 : 1);
       p.moveAng = Math.atan2(my, mx);
