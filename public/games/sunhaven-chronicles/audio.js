@@ -76,7 +76,7 @@
   function unlock() {
     var c = ensure();
     if (c && c.state === 'suspended') c.resume();
-    startBgmLoop();
+    if (bgmTrack && !bgmPaused && bgmTimer === null) startBgmLoop();
   }
 
   function setMuted(m) {

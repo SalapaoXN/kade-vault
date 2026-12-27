@@ -1490,10 +1490,11 @@
           ctx.stroke();
           ctx.restore();
         }
+        var showHp = o.kind === 'mon' && o.hp < o.maxHp;
         ctx.drawImage(sp3, Math.round(o.x - w / 2), Math.round(o.y - w + 1 - hop), w, w);
         if (o.elite) {
           var crx = Math.round(o.x);
-          var cry = Math.round(o.y - w - 3 - hop);
+          var cry = Math.round(o.y - w - 3 - hop - (showHp ? 5 : 0));
           ctx.fillStyle = '#2B2233';
           ctx.fillRect(crx - 4, cry - 2, 8, 4);
           ctx.fillStyle = '#FFD23F';
@@ -1522,12 +1523,13 @@
           ctx.fillRect(Math.round(o.x - 1), wy + 1, 2, 3);
           ctx.fillRect(Math.round(o.x - 1), wy + 5, 2, 1);
         }
-        if (o.kind === 'mon' && o.hp < o.maxHp) {
+        if (showHp) {
           var bw = 16;
+          var barY = Math.round(o.y - w - 3);
           ctx.fillStyle = '#2B2233';
-          ctx.fillRect(Math.round(o.x - bw / 2 - 1), Math.round(o.y - 18), bw + 2, 4);
+          ctx.fillRect(Math.round(o.x - bw / 2 - 1), barY, bw + 2, 4);
           ctx.fillStyle = '#E6482E';
-          ctx.fillRect(Math.round(o.x - bw / 2), Math.round(o.y - 17), Math.ceil((o.hp / o.maxHp) * bw), 2);
+          ctx.fillRect(Math.round(o.x - bw / 2), barY + 1, Math.ceil((o.hp / o.maxHp) * bw), 2);
         }
       }
     });
