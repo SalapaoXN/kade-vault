@@ -103,7 +103,7 @@
     var penalized = gap >= 3;
     var crit = !opts.noCrit && Math.random() < G.d.crit;
     var raw = base * rand(0.9, 1.1) * (crit ? G.d.critMult : 1);
-    if (penalized) raw *= Math.max(0.15, 1 - (gap - 2) * 0.22);
+    if (penalized) raw *= gap >= 5 ? 0.05 : Math.max(0.15, 1 - (gap - 2) * 0.22);
     var dmg = Math.max(1, Math.round(raw));
     e.hp -= dmg;
     e.flash = 0.1;

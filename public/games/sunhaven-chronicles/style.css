@@ -1352,6 +1352,28 @@ kbd {
 }
 
 /* ================= Bag & Equipment ================= */
+.sh-bag-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sh-bag-col {
+  min-width: 0;
+}
+@media (min-width: 600px) {
+  .sh-bag-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 10px;
+    align-items: start;
+  }
+  .sh-bag-layout .sh-card--gap {
+    margin-top: 8px;
+  }
+  .sh-bag-col--right .sh-equip-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
 .sh-equip-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

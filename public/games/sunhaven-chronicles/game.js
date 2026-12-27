@@ -478,7 +478,36 @@
       } else if (m.tab === 'bag') {
         var inv = s.inventory || [];
         var activeRel = s.activeRelic && D.RELICS[s.activeRelic] ? D.RELICS[s.activeRelic] : null;
-        html += '<div class="sh-card"><h3>สวมใส่อยู่ (4 ช่อง) <small>' + bagCount + '/' + D.INV_MAX + ' ช่อง</small></h3>' +
+        var trashVal = 0;
+        inv.forEach(function (it) {
+          if (it.kind === 'material' || ((it.kind === 'weapon' || it.kind === 'armor' || it.kind === 'ring') && it.rarity === 'common' && !(it.forge > 0))) {
+            trashVal += D.sellValue(it);
+          }
+        });
+
+        html += '<div class="sh-bag-layout">';
+        // Left column: 24-slot grid + quick-sell
+        html += '<div class="sh-bag-col sh-bag-col--left"><div class="sh-card"><h3>กระเป๋า (' + bagCount + '/' + D.INV_MAX + ') <button type="button" class="sh-btn sh-btn--sm" data-act="sellTrash"' + (trashVal <= 0 ? ' disabled' : '') + '>ขาย Common & วัตถุดิบ (+' + trashVal + 'G)</button></h3>' +
+          '<div class="sh-bag-grid">';
+        for (var gi = 0; gi < D.INV_MAX; gi++) {
+          var git = inv[gi];
+          if (!git) {
+            html += '<div class="sh-bag-empty"></div>';
+          } else {
+            var gr = D.RARITIES[git.rarity] || D.RARITIES.common;
+            var sel = m.selIdx === gi;
+            html += '<button type="button" class="sh-bag-slot' + (sel ? ' is-selected' : '') + '" data-act="selItem" data-val="' + gi + '" title="' + esc(git.name) + '" style="--rar:' + gr.color + '">' +
+              '<span class="sh-bag-ico">' + itemIcon(git) + '</span>' +
+              (git.forge > 0 ? '<b class="sh-bag-forge">+' + git.forge + '</b>' : '') +
+              (git.qty > 1 ? '<b class="sh-bag-qty">' + git.qty + '</b>' : '') +
+              '<span class="sh-bag-dot"></span>' +
+              '</button>';
+          }
+        }
+        html += '</div></div></div>';
+
+        // Right column: 4 equipped slots + selected item detail/compare & actions
+        html += '<div class="sh-bag-col sh-bag-col--right"><div class="sh-card"><h3>สวมใส่อยู่ (4 ช่อง)</h3>' +
           '<div class="sh-equip-grid">';
         [
           { key: 'weapon', label: 'อาวุธ', it: eqWep, icon: '⚔️' },
@@ -498,31 +527,6 @@
             (clickable ? '<small class="sh-equip-hint">แตะเพื่อถอด</small>' : '') +
             '</button>';
         });
-        html += '</div></div>';
-
-        var trashVal = 0;
-        inv.forEach(function (it) {
-          if (it.kind === 'material' || ((it.kind === 'weapon' || it.kind === 'armor' || it.kind === 'ring') && it.rarity === 'common' && !(it.forge > 0))) {
-            trashVal += D.sellValue(it);
-          }
-        });
-        html += '<div class="sh-card sh-card--gap"><h3>กระเป๋าเก็บของ <button type="button" class="sh-btn sh-btn--sm" data-act="sellTrash"' + (trashVal <= 0 ? ' disabled' : '') + '>ขาย Common & วัตถุดิบ (+' + trashVal + 'G)</button></h3>' +
-          '<div class="sh-bag-grid">';
-        for (var gi = 0; gi < D.INV_MAX; gi++) {
-          var git = inv[gi];
-          if (!git) {
-            html += '<div class="sh-bag-empty"></div>';
-          } else {
-            var gr = D.RARITIES[git.rarity] || D.RARITIES.common;
-            var sel = m.selIdx === gi;
-            html += '<button type="button" class="sh-bag-slot' + (sel ? ' is-selected' : '') + '" data-act="selItem" data-val="' + gi + '" title="' + esc(git.name) + '" style="--rar:' + gr.color + '">' +
-              '<span class="sh-bag-ico">' + itemIcon(git) + '</span>' +
-              (git.forge > 0 ? '<b class="sh-bag-forge">+' + git.forge + '</b>' : '') +
-              (git.qty > 1 ? '<b class="sh-bag-qty">' + git.qty + '</b>' : '') +
-              '<span class="sh-bag-dot"></span>' +
-              '</button>';
-          }
-        }
         html += '</div></div>';
 
         var selIt = m.selIdx != null ? inv[m.selIdx] : null;
@@ -565,6 +569,7 @@
         } else {
           html += '<p class="sh-bag-hint">แตะไอเทมในกระเป๋าเพื่อดูค่าพลัง เปรียบเทียบ สวมใส่ ขาย หรือแยกส่วน</p>';
         }
+        html += '</div></div>';
       } else if (m.tab === 'skills') {
         html += '<div class="sh-card"><h3>สกิลอาชีพ ' + cls.name + ' <small>เหลือ ' + skp + ' แต้มสกิล</small></h3>';
         cls.skills.forEach(function (id, idx) {
@@ -710,7 +715,14 @@
       var si = Number(val);
       G.modal.selIdx = G.modal.selIdx === si ? null : si;
       A.play('click');
-      return renderModal();
+      renderModal();
+      if (G.modal.selIdx != null && window.innerWidth < 600) {
+        var detail = el.modalBody.querySelector('.sh-item-detail');
+        if (detail && detail.scrollIntoView) {
+          detail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      }
+      return;
     }
     if (act === 'unequip') {
       if ((val !== 'armor' && val !== 'ring') || !s.equipment || !s.equipment[val]) return;
@@ -1150,6 +1162,18 @@
 
   function startGame(save) {
     G.save = H.normalizeSave(save);
+    var kickedZone = null;
+    if (G.save.zone && G.save.zone !== 'town') {
+      var zInfo = zoneLockInfo(G.save.zone, G.save);
+      if (!zInfo.unlocked) {
+        kickedZone = {
+          name: (D.ZONES[G.save.zone] && D.ZONES[G.save.zone].name) || G.save.zone,
+          missing: zInfo.missing,
+        };
+        G.save.zone = 'town';
+        H.persist();
+      }
+    }
     G.buffs = { atkElixir: 0 };
     H.refreshDerived();
     G.mode = 'play';
@@ -1160,6 +1184,9 @@
     el.death.classList.add('is-hidden');
     el.hud.classList.remove('is-hidden');
     enterZone('town', false);
+    if (kickedZone) {
+      toast('โซน ' + kickedZone.name + ' ถูกล็อกอยู่', 'ย้ายกลับเมือง • ' + kickedZone.missing.join(' • '), 'bad');
+    }
     chat('ระบบ', 'ยินดีต้อนรับสู่ Sunhaven Plaza! คุยกับ Quest Keeper เพื่อรับเควสต์แรก', true);
     H.submitScore(false);
   }
