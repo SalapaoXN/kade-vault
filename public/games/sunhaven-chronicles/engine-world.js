@@ -75,8 +75,8 @@
   function hurtPlayer(raw, srcLevel) {
     var p = G.player;
     if (!p || p.iframes > 0 || G.dead || G.zoneId === 'town') return;
-    if (srcLevel != null && srcLevel - G.save.level >= 3) {
-      raw *= 1 + (srcLevel - G.save.level - 2) * 0.2;
+    if (srcLevel != null && srcLevel - G.save.level >= 6) {
+      raw *= 1 + (srcLevel - G.save.level - 5) * 0.2;
     }
     var dmg = (raw * 60) / (60 + G.d.def);
     if (p.aegis > 0) dmg *= 0.35;
@@ -100,10 +100,10 @@
     if (e.dead || e.hidden) return 0;
     opts = opts || {};
     var gap = (e.level || 1) - G.save.level;
-    var penalized = gap >= 3;
+    var penalized = gap >= 6;
     var crit = !opts.noCrit && Math.random() < G.d.crit;
     var raw = base * rand(0.9, 1.1) * (crit ? G.d.critMult : 1);
-    if (penalized) raw *= gap >= 5 ? 0.05 : Math.max(0.15, 1 - (gap - 2) * 0.22);
+    if (penalized) raw *= gap >= 8 ? 0.05 : Math.max(0.15, 1 - (gap - 5) * 0.22);
     var dmg = Math.max(1, Math.round(raw));
     e.hp -= dmg;
     e.flash = 0.1;
@@ -140,6 +140,33 @@
     return out;
   }
 
+  function breakProp(pr) {
+    if (!pr || !pr.breakable || pr.opened) return;
+    pr.opened = true;
+    var z = D.ZONES[G.zoneId] || { mult: 1 };
+    var mult = z.mult || 1;
+    var pCol = pr.kind === 'crate' ? '#C48A4B' : pr.kind === 'urn' ? '#9EC5E6' : '#FF8A3D';
+    particles(pr.x, pr.y - 4, pCol, 12, 85, 0.4, 2);
+    A.play('hit');
+    var roll = Math.random();
+    if (roll < 0.55) {
+      dropLoot(pr.x, pr.y, 'gold', Math.max(2, Math.round(randi(4, 10) * mult)));
+    } else if (roll < 0.8) {
+      dropLoot(pr.x, pr.y, 'hpOrb', 1);
+    } else {
+      dropLoot(pr.x, pr.y, 'mpOrb', 1);
+    }
+  }
+
+  function hitBreakablesInRadius(x, y, r) {
+    if (!G.props) return;
+    for (var i = 0; i < G.props.length; i++) {
+      var pr = G.props[i];
+      if (!pr.breakable || pr.opened) continue;
+      if (Math.hypot(pr.x - x, pr.y - 4 - y) <= r + (pr.r || 8)) breakProp(pr);
+    }
+  }
+
   // ---------- player attacks ----------
   function basicAttack() {
     var p = G.player;
@@ -166,6 +193,16 @@
         var d = dist(p, e) - e.r;
         if (d <= range && angDiff(angTo({ x: p.x, y: p.y - 6 }, { x: e.x, y: e.y - 6 }), p.aim) <= arc / 2 + (d < 10 ? 1.2 : 0)) {
           damageEnemy(e, dmg, { kb: finisher ? 10 : 6, color: finisher ? '#FFE9A8' : null });
+        }
+      }
+      if (G.props) {
+        for (var bi = 0; bi < G.props.length; bi++) {
+          var bp = G.props[bi];
+          if (!bp.breakable || bp.opened) continue;
+          var bd = Math.hypot(bp.x - p.x, bp.y - p.y) - (bp.r || 7);
+          if (bd <= range + 4 && angDiff(angTo({ x: p.x, y: p.y - 6 }, { x: bp.x, y: bp.y - 4 }), p.aim) <= arc / 2 + 0.4) {
+            breakProp(bp);
+          }
         }
       }
       if (finisher) {
@@ -238,6 +275,7 @@
               list.forEach(function (e) {
                 damageEnemy(e, pow, { kb: 8 });
               });
+              hitBreakablesInRadius(p.x, p.y - 6, 42);
               var baseAng = idx * 2.1 + p.aim;
               effect({ type: 'slash', x: p.x, y: p.y - 6, r: 38, ang: baseAng, arc: 4.4, life: 0.24, color: '#E6482E', heavy: true, follow: true });
               effect({ type: 'slash', x: p.x, y: p.y - 6, r: 32, ang: baseAng + 0.5, arc: 3.8, life: 0.2, color: '#FFD23F', heavy: true, follow: true });
@@ -276,6 +314,7 @@
         enemiesInRadius(p.x, p.y - 6, 54).forEach(function (e) {
           damageEnemy(e, pow, { slow: 3, color: '#BDF4FF', kb: 6 });
         });
+        hitBreakablesInRadius(p.x, p.y - 6, 56);
         effect({ type: 'iceBurst', x: p.x, y: p.y - 6, r: 56, life: 0.42, color: '#7FE3F0' });
         effect({ type: 'ring', x: p.x, y: p.y - 6, r: 54, life: 0.38, color: '#E8FEFF' });
         effect({ type: 'ring', x: p.x, y: p.y - 6, r: 36, life: 0.3, color: '#5CE1E6' });
@@ -301,6 +340,7 @@
               enemiesInRadius(mx, my, 34).forEach(function (e) {
                 damageEnemy(e, pow * 0.6, { kb: 4, color: '#E3B5FF' });
               });
+              hitBreakablesInRadius(mx, my, 36);
               effect({ type: 'boom', x: mx, y: my, r: 36, life: 0.32, color: '#C77DFF' });
               effect({ type: 'ring', x: mx, y: my, r: 40, life: 0.34, color: '#FFE066' });
               particles(mx, my, '#FFE066', 14, 120, 0.45, 2);
@@ -327,6 +367,7 @@
           enemiesInRadius(pt.x, pt.y - 6, 36).forEach(function (e) {
             damageEnemy(e, pow, { kb: 8, color: '#9ED8F5' });
           });
+          hitBreakablesInRadius(pt.x, pt.y - 6, 38);
           effect({ type: 'runeBurst', x: pt.x, y: pt.y - 6, r: 36, life: 0.36, color: '#5BB2FF' });
           effect({ type: 'boom', x: pt.x, y: pt.y - 6, r: 32, life: 0.26, color: '#9ED8F5' });
           particles(pt.x, pt.y - 6, '#DCEEFF', 14, 100, 0.4, 2);
@@ -434,13 +475,43 @@
     p.aegis -= dt;
     p.dashGhostT -= dt;
     if (p.slow > 0) p.slow -= dt;
-    if (G.buffs && G.buffs.atkElixir > 0) {
-      G.buffs.atkElixir -= dt;
-      if (G.buffs.atkElixir <= 0) {
-        G.buffs.atkElixir = 0;
-        H.refreshDerived();
-        floater(p.x, p.y - 22, 'Elixir หมด', '#FFE9A8');
+    if (G.buffs) {
+      var buffExpired = false;
+      if (G.buffs.atkElixir > 0) {
+        G.buffs.atkElixir -= dt;
+        if (G.buffs.atkElixir <= 0) {
+          G.buffs.atkElixir = 0;
+          buffExpired = true;
+          floater(p.x, p.y - 22, 'Elixir หมด', '#FFE9A8');
+        }
       }
+      if (G.buffs.cdBoost > 0) {
+        G.buffs.cdBoost -= dt;
+        if (G.buffs.cdBoost <= 0) {
+          G.buffs.cdBoost = 0;
+          buffExpired = true;
+          floater(p.x, p.y - 22, 'CD Boost หมด', '#7FE3F0');
+        }
+      }
+      if (G.buffs.atkShrine > 0) {
+        G.buffs.atkShrine -= dt;
+        if (G.buffs.atkShrine <= 0) {
+          G.buffs.atkShrine = 0;
+          buffExpired = true;
+          floater(p.x, p.y - 22, 'ATK Shrine หมด', '#FF9A3D');
+        }
+      }
+      if (G.buffs.speedBoost > 0) {
+        G.buffs.speedBoost -= dt;
+        if (p.moving && Math.random() < 0.45) {
+          particles(p.x, p.y - 4, '#6CE5F5', 1, 20, 0.25, 2);
+        }
+        if (G.buffs.speedBoost <= 0) {
+          G.buffs.speedBoost = 0;
+          buffExpired = true;
+        }
+      }
+      if (buffExpired) H.refreshDerived();
     }
     if (p.comboT > 0) {
       p.comboT -= dt;
@@ -479,6 +550,7 @@
         enemiesInRadius(p.x, p.y - 4, 46).forEach(function (e) {
           damageEnemy(e, L.pow, { stun: 1.2, kb: 10, color: '#FFD23F' });
         });
+        hitBreakablesInRadius(p.x, p.y - 4, 48);
         effect({ type: 'pillar', x: p.x, y: p.y - 2, r: 22, life: 0.42, color: '#FFF3B0' });
         effect({ type: 'boom', x: p.x, y: p.y - 2, r: 46, life: 0.35, color: '#FFD23F' });
         effect({ type: 'ring', x: p.x, y: p.y - 2, r: 58, life: 0.42, color: '#FFE066' });
@@ -593,19 +665,44 @@
     var z = D.ZONES[G.zoneId];
     var pt = H.randomOpenPoint(170, true);
     if (!pt) return;
-    var spawnY = G.map.spawn ? G.map.spawn.y : (G.map.h - 4) * T;
-    var arenaY = G.map.arena ? G.map.arena.y : 6 * T;
-    var t = clamp((spawnY - pt.y) / Math.max(1, spawnY - arenaY), 0, 1);
+    var sp = G.map.spawn || { x: (G.map.w / 2) * T, y: (G.map.h - 4) * T };
+    var ar = G.map.arena || { x: (G.map.w / 2) * T, y: 8 * T };
+    var t = clamp(dist(pt, sp) / Math.max(1, dist(sp, ar)), 0, 1);
+    var zMin = z.minLv || 1;
+    var zMax = z.maxLv || D.MAX_LEVEL;
+    var pLv = clamp(G.save ? G.save.level : zMin, zMin, zMax);
+    var isElite = Math.random() < 0.1;
     var ids = z.monsters.map(function (m) { return m[0]; }).sort(function (a, b) {
       var ra = D.MONSTERS[a].lvRange || [1, 1];
       var rb = D.MONSTERS[b].lvRange || [1, 1];
       return (ra[0] + ra[1]) / 2 - (rb[0] + rb[1]) / 2;
     });
-    var pos = clamp(t * (ids.length - 1) + rand(-0.45, 0.45), 0, ids.length - 1);
-    var id = ids[Math.round(pos)];
-    var lr = D.MONSTERS[id].lvRange || [z.minLv || 1, z.maxLv || 1];
-    var lv = clamp(Math.round(lr[0] + (lr[1] - lr[0]) * clamp(t + rand(-0.2, 0.2), 0, 1)), lr[0], lr[1]);
-    spawnEnemy(id, pt.x, pt.y, { level: lv, elite: Math.random() < 0.1 });
+    var id, lv;
+    if (isElite) {
+      lv = clamp(pLv + randi(4, 6), zMin, zMax);
+      var tough = ids.slice(Math.max(0, ids.length - 2));
+      id = pick(tough);
+    } else {
+      lv = clamp(Math.round(pLv + t * 4 + rand(-0.6, 0.6)), zMin, Math.min(zMax, pLv + 4));
+      var eligible = ids.filter(function (mid) {
+        var lr = D.MONSTERS[mid].lvRange || [1, D.MAX_LEVEL];
+        return lr[0] <= lv;
+      });
+      var pool = eligible.length ? eligible : ids;
+      var best = pool[0];
+      var bestDist = 999;
+      pool.forEach(function (mid) {
+        var lr = D.MONSTERS[mid].lvRange || [1, D.MAX_LEVEL];
+        var midLv = (lr[0] + lr[1]) / 2;
+        var dd = Math.abs(midLv - lv) + rand(-0.8, 0.8);
+        if (dd < bestDist) {
+          bestDist = dd;
+          best = mid;
+        }
+      });
+      id = best;
+    }
+    spawnEnemy(id, pt.x, pt.y, { level: lv, elite: isElite });
   }
 
   function enemyTarget(e) {
@@ -1381,6 +1478,20 @@
             }
           }
         }
+        if (!dead && G.props) {
+          for (var bp = 0; bp < G.props.length; bp++) {
+            var bpr = G.props[bp];
+            if (!bpr.breakable || bpr.opened) continue;
+            if (Math.hypot(bpr.x - pr.x, bpr.y - 4 - pr.y) <= (bpr.r || 8) + pr.r) {
+              breakProp(bpr);
+              if (pr.pierce > 0) pr.pierce--;
+              else {
+                dead = true;
+                break;
+              }
+            }
+          }
+        }
       } else if (!dead && pr.team === 'e') {
         if (Math.hypot(p.x - pr.x, p.y - 6 - pr.y) <= p.r + pr.r) {
           hurtPlayer(pr.dmg, pr.srcLevel);
@@ -1456,10 +1567,107 @@
           G.save.potions += d.amount;
           floater(p.x, p.y - 24, '+1 ยา', '#FF8A8A', true);
           A.play('coin');
+        } else if (d.kind === 'hpOrb') {
+          var hAmt = Math.max(8, Math.round(G.d.maxHp * 0.1));
+          p.hp = Math.min(G.d.maxHp, p.hp + hAmt);
+          floater(p.x, p.y - 22, '+' + hAmt + ' HP', '#7CFF8A');
+          A.play('heal');
+        } else if (d.kind === 'mpOrb') {
+          var mAmt = Math.max(8, Math.round(G.d.maxMp * 0.14));
+          p.mp = Math.min(G.d.maxMp, p.mp + mAmt);
+          floater(p.x, p.y - 22, '+' + mAmt + ' MP', '#7FE3F0');
+          A.play('coin');
         }
         G.drops.splice(i, 1);
       } else if (d.t > 60) G.drops.splice(i, 1);
     }
+  }
+
+  function useShrine(sh) {
+    if (!sh || !G.player) return;
+    var p = G.player;
+    if (sh.cd > 0) {
+      floater(sh.x, sh.y - 22, 'รอ ' + Math.ceil(sh.cd) + 's', '#9AA0A6');
+      return;
+    }
+    sh.cd = 45;
+    G.buffs = G.buffs || { atkElixir: 0, cdBoost: 0, atkShrine: 0, speedBoost: 0 };
+    if (sh.kind === 'spring') {
+      var h = Math.round(G.d.maxHp * 0.5);
+      var m = Math.round(G.d.maxMp * 0.5);
+      p.hp = Math.min(G.d.maxHp, p.hp + h);
+      p.mp = Math.min(G.d.maxMp, p.mp + m);
+      p.slow = 0;
+      effect({ type: 'ring', x: sh.x, y: sh.y - 6, r: 34, life: 0.45, color: '#7FE3F0' });
+      particles(sh.x, sh.y - 8, '#7CFF8A', 18, 85, 0.5, 2);
+      floater(p.x, p.y - 24, '+50% HP/MP!', '#7CFF8A', true);
+      A.play('heal');
+    } else if (sh.kind === 'obelisk') {
+      G.buffs.cdBoost = 30;
+      H.refreshDerived();
+      effect({ type: 'runeBurst', x: sh.x, y: sh.y - 8, r: 36, life: 0.45, color: '#6CE5F5' });
+      particles(sh.x, sh.y - 8, '#7FE3F0', 18, 90, 0.5, 2);
+      floater(p.x, p.y - 24, 'CD -25% (30s)', '#7FE3F0', true);
+      A.play('cast');
+    } else if (sh.kind === 'brazier') {
+      G.buffs.atkShrine = 30;
+      H.refreshDerived();
+      effect({ type: 'ring', x: sh.x, y: sh.y - 8, r: 36, life: 0.45, color: '#FF9A3D' });
+      particles(sh.x, sh.y - 8, '#FFD23F', 20, 95, 0.5, 2);
+      floater(p.x, p.y - 24, 'ATK +20% (30s)', '#FF9A3D', true);
+      A.play('levelUp');
+    }
+  }
+
+  function updateZoneMechanics(dt) {
+    var p = G.player;
+    if (!p || !G.map) return;
+    // Shrine cooldowns
+    (G.shrines || []).forEach(function (sh) {
+      if (sh.cd > 0) sh.cd = Math.max(0, sh.cd - dt);
+    });
+    // Ruins Rune Speed Pads
+    (G.map.speedPads || []).forEach(function (sp) {
+      if (Math.hypot(p.x - sp.x, p.y - sp.y) <= (sp.r || 13) + p.r) {
+        if (!G.buffs || G.buffs.speedBoost < 2.2) {
+          G.buffs = G.buffs || { atkElixir: 0, cdBoost: 0, atkShrine: 0, speedBoost: 0 };
+          G.buffs.speedBoost = 3.0;
+          H.refreshDerived();
+          effect({ type: 'ring', x: sp.x, y: sp.y, r: 22, life: 0.3, color: '#6CE5F5' });
+          particles(sp.x, sp.y, '#E8FEFF', 10, 75, 0.35, 2);
+          floater(p.x, p.y - 22, 'SPEED +35%!', '#6CE5F5');
+          A.play('dash');
+        }
+      }
+    });
+    // Spire periodic Magma Vents (damage BOTH player and enemies)
+    (G.vents || []).forEach(function (v) {
+      v.t -= dt;
+      if (v.st === 'idle' && v.t <= 0) {
+        v.st = 'warn';
+        v.t = 1.1;
+        v.dur = 1.1;
+      } else if (v.st === 'warn' && v.t <= 0) {
+        v.st = 'erupt';
+        v.t = 0.35;
+        v.dur = 0.35;
+        effect({ type: 'boom', x: v.x, y: v.y, r: v.r, life: 0.32, color: '#FF7A2C' });
+        effect({ type: 'ring', x: v.x, y: v.y, r: v.r + 6, life: 0.35, color: '#FFD23F' });
+        particles(v.x, v.y, '#FF7A2C', 14, 110, 0.45, 2.5, -40);
+        if (Math.hypot(p.x - v.x, p.y - v.y) <= v.r + p.r) {
+          hurtPlayer(Math.max(10, (G.save.level || 25) * 1.4), G.save.level);
+        }
+        G.enemies.forEach(function (e) {
+          if (e.dead || e.hidden) return;
+          if (Math.hypot(e.x - v.x, e.y - v.y) <= v.r + e.r) {
+            damageEnemy(e, Math.max(24, e.maxHp * 0.14), { noCrit: true, color: '#FF7A2C', kb: 6, kbAng: angTo(v, e) });
+          }
+        });
+      } else if (v.st === 'erupt' && v.t <= 0) {
+        v.st = 'idle';
+        v.t = rand(3.2, 4.8);
+      }
+    });
   }
 
   // ---------- companions / wanderers ----------
@@ -1624,6 +1832,7 @@
     spawnEnemy: spawnEnemy, spawnZoneEnemy: spawnZoneEnemy, updateEnemy: updateEnemy, separate: separate,
     spawnBoss: spawnBoss, updateBoss: updateBoss, updateHazards: updateHazards, updateProjectiles: updateProjectiles,
     updateTraps: updateTraps, updateDrops: updateDrops, dropLoot: dropLoot, openProp: openProp, awardItemDrop: awardItemDrop,
+    useShrine: useShrine, updateZoneMechanics: updateZoneMechanics,
     makeCompanion: makeCompanion, updateCompanion: updateCompanion, makeWanderer: makeWanderer, updateWanderer: updateWanderer,
     gainExp: gainExp, nearestEnemy: nearestEnemy, castSkill: castSkill,
   });

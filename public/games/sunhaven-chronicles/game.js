@@ -174,6 +174,14 @@
     G.drops = [];
     G.props = (G.map.branchEnds || []).map(function (be) {
       return { kind: be.kind, x: be.x, y: be.y, r: 9, opened: false };
+    }).concat((G.map.breakables || []).map(function (br) {
+      return { kind: br.kind, x: br.x, y: br.y, r: 8, hp: 1, breakable: true, opened: false };
+    }));
+    G.shrines = (G.map.shrines || []).map(function (sh) {
+      return { kind: sh.kind, name: sh.name, x: sh.x, y: sh.y, cd: 0 };
+    });
+    G.vents = (G.map.vents || []).map(function (v) {
+      return { x: v.x, y: v.y, r: v.r || 24, st: 'idle', t: rand(1.0, 3.6), dur: 1.1 };
     });
     G.timers = [];
     G.npcs = [];
@@ -219,6 +227,18 @@
       });
     } else {
       for (var i = 0; i < z.count; i++) H.spawnZoneEnemy();
+      // Guaranteed Elite guard(s) in Elite Treasure Cove
+      var zIds = z.monsters.map(function (m) { return m[0]; }).sort(function (a, b) {
+        var ra = D.MONSTERS[a].lvRange || [1, 1];
+        var rb = D.MONSTERS[b].lvRange || [1, 1];
+        return (ra[0] + ra[1]) / 2 - (rb[0] + rb[1]) / 2;
+      });
+      var guardId = zIds[zIds.length - 1];
+      var pLv = clamp(G.save ? G.save.level : (z.minLv || 1), z.minLv || 1, z.maxLv || D.MAX_LEVEL);
+      var guardLv = clamp(pLv + randi(4, 5), z.minLv || 1, z.maxLv || D.MAX_LEVEL);
+      (G.map.eliteSpawns || []).forEach(function (es) {
+        H.spawnEnemy(guardId, es.x, es.y, { level: guardLv, elite: true });
+      });
       for (var j = 0; j < 2; j++) {
         var pt = H.randomOpenPoint(80, true);
         if (pt) G.wanderers.push(H.makeWanderer(D.WANDERERS[(j + (zoneId === 'ruins' ? 1 : zoneId === 'spire' ? 2 : 0)) % D.WANDERERS.length], pt.x, pt.y));
@@ -321,11 +341,19 @@
       }
     });
     (G.props || []).forEach(function (pr) {
-      if (pr.opened) return;
+      if (pr.opened || pr.breakable) return;
       var d = Math.hypot(p.x - pr.x, p.y - pr.y);
       if (d < 26 && d < bd) {
         bd = d;
         best = { kind: 'prop', target: pr, label: pr.kind === 'aether' ? 'เก็บผลึกอีเธอร์' : 'เปิดหีบสมบัติ' };
+      }
+    });
+    (G.shrines || []).forEach(function (sh) {
+      var d = Math.hypot(p.x - sh.x, p.y - sh.y);
+      if (d < 28 && d < bd) {
+        bd = d;
+        var sLabel = sh.cd > 0 ? sh.name + ' (รอ ' + Math.ceil(sh.cd) + 's)' : 'ใช้ ' + sh.name;
+        best = { kind: 'shrine', target: sh, label: sLabel };
       }
     });
     (G.map.pads || []).forEach(function (pad) {
@@ -343,6 +371,10 @@
     if (!it) return;
     if (it.kind === 'prop') {
       H.openProp(it.target);
+      return;
+    }
+    if (it.kind === 'shrine') {
+      H.useShrine(it.target);
       return;
     }
     A.play('click');
@@ -1085,6 +1117,8 @@
           ? G.interact.target.kind === 'return' ? 'กลับเมือง' : 'วาร์ป'
           : G.interact.kind === 'prop'
           ? G.interact.target.kind === 'aether' ? 'เก็บ' : 'เปิด'
+          : G.interact.kind === 'shrine'
+          ? 'ศาลเจ้า'
           : 'คุย';
     } else {
       el.hint.classList.add('is-hidden');
@@ -1108,21 +1142,27 @@
       } else if (streakEl && streakEl.parentNode) {
         streakEl.parentNode.removeChild(streakEl);
       }
-      var elixEl = document.getElementById('sh-elixir');
-      var elixT = G.buffs && G.buffs.atkElixir > 0 ? Math.ceil(G.buffs.atkElixir) : 0;
-      if (elixT > 0) {
-        if (!elixEl) {
-          elixEl = document.createElement('span');
-          elixEl.id = 'sh-elixir';
-          elixEl.className = 'sh-chip';
-          elixEl.style.background = '#FF9A3D';
-          elixEl.style.color = '#141926';
-          walletEl.appendChild(elixEl);
+      var syncBuffChip = function (id, secs, text, bg) {
+        var chip = document.getElementById(id);
+        if (secs > 0) {
+          if (!chip) {
+            chip = document.createElement('span');
+            chip.id = id;
+            chip.className = 'sh-chip';
+            chip.style.background = bg;
+            chip.style.color = '#141926';
+            walletEl.appendChild(chip);
+          }
+          chip.textContent = text + ' ' + secs + 's';
+        } else if (chip && chip.parentNode) {
+          chip.parentNode.removeChild(chip);
         }
-        elixEl.textContent = '⚡+25% ' + elixT + 's';
-      } else if (elixEl && elixEl.parentNode) {
-        elixEl.parentNode.removeChild(elixEl);
-      }
+      };
+      var bf = G.buffs || {};
+      syncBuffChip('sh-elixir', bf.atkElixir > 0 ? Math.ceil(bf.atkElixir) : 0, '⚡+25%', '#FF9A3D');
+      syncBuffChip('sh-cdboost', bf.cdBoost > 0 ? Math.ceil(bf.cdBoost) : 0, '💠CD-25%', '#7FE3F0');
+      syncBuffChip('sh-atkshrine', bf.atkShrine > 0 ? Math.ceil(bf.atkShrine) : 0, '🔥ATK+20%', '#F5C542');
+      syncBuffChip('sh-speed', bf.speedBoost > 0 ? Math.ceil(bf.speedBoost) : 0, '💨SPD', '#6CE5F5');
     }
   }
 
@@ -1176,7 +1216,7 @@
         H.persist();
       }
     }
-    G.buffs = { atkElixir: 0 };
+    G.buffs = { atkElixir: 0, cdBoost: 0, atkShrine: 0, speedBoost: 0 };
     H.refreshDerived();
     G.mode = 'play';
     G.dead = false;
@@ -1472,6 +1512,7 @@
     H.updateHazards(dt);
     H.updateTraps(dt);
     H.updateDrops(dt);
+    if (G.zoneId !== 'town') H.updateZoneMechanics(dt);
 
     // effects / particles / floaters
     for (i = G.effects.length - 1; i >= 0; i--) {
@@ -1556,6 +1597,168 @@
     ctx.translate(-cx, -cy);
 
     ctx.drawImage(G.mapCanvas, 0, 0);
+
+    // 2.5D depth: beveled southern wall/cliff faces & ground shadows
+    var vx0 = Math.max(0, Math.floor(cx / T) - 1);
+    var vy0 = Math.max(0, Math.floor(cy / T) - 1);
+    var vx1 = Math.min(G.map.w - 1, Math.ceil((cx + view.vw) / T) + 1);
+    var vy1 = Math.min(G.map.h - 2, Math.ceil((cy + view.vh) / T) + 1);
+    var wallFace = G.zoneId === 'spire' ? '#1A1118' : G.zoneId === 'ruins' ? '#32364A' : '#244A2A';
+    var wallRim = G.zoneId === 'spire' ? '#4C3036' : G.zoneId === 'ruins' ? '#797E99' : '#4C9A4E';
+    for (var wy = vy0; wy <= vy1; wy++) {
+      for (var wx = vx0; wx <= vx1; wx++) {
+        var tid = G.map.tiles[wy * G.map.w + wx];
+        var below = G.map.tiles[(wy + 1) * G.map.w + wx];
+        if (tid === 4 && below !== 4) {
+          ctx.fillStyle = wallRim;
+          ctx.fillRect(wx * T, wy * T + T - 5, T, 1);
+          ctx.fillStyle = wallFace;
+          ctx.fillRect(wx * T, wy * T + T - 4, T, 4);
+          ctx.fillStyle = 'rgba(0,0,0,0.28)';
+          ctx.fillRect(wx * T, (wy + 1) * T, T, 3);
+        }
+      }
+    }
+    // Drop shadows beneath solid decor (trees, pillars, rocks, crystals)
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    (G.map.decor || []).forEach(function (dc) {
+      if (dc.x < vx0 || dc.x > vx1 || dc.y < vy0 || dc.y > vy1) return;
+      if (dc.type === 'tree' || dc.type === 'pine' || dc.type === 'pillar' || dc.type === 'brokenPillar' || dc.type === 'rock' || dc.type === 'lavaRock' || dc.type === 'crystal') {
+        ctx.beginPath();
+        ctx.ellipse(dc.x * T + 8, dc.y * T + 14, 7, 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+
+    // Bridges (wooden planks / basalt slabs + side railings)
+    (G.map.bridges || []).forEach(function (br) {
+      var bx = br.x * T, by = br.y * T, bw = br.w * T, bh = br.h * T;
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.fillRect(bx - 1, by + 2, bw + 2, bh + 1);
+      if (br.style === 'wood') {
+        ctx.fillStyle = '#8C5B32';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.fillStyle = '#A67242';
+        if (br.orient === 'v') {
+          for (var py = by + 2; py < by + bh - 2; py += 5) ctx.fillRect(bx + 2, py, bw - 4, 3);
+          ctx.fillStyle = '#52341A';
+          ctx.fillRect(bx, by, 2, bh);
+          ctx.fillRect(bx + bw - 2, by, 2, bh);
+        } else {
+          for (var px = bx + 2; px < bx + bw - 2; px += 5) ctx.fillRect(px, by + 2, 3, bh - 4);
+          ctx.fillStyle = '#52341A';
+          ctx.fillRect(bx, by, bw, 2);
+          ctx.fillRect(bx, by + bh - 2, bw, 2);
+        }
+      } else {
+        ctx.fillStyle = '#3B3547';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.fillStyle = '#544B63';
+        for (var sx0 = bx + 2; sx0 < bx + bw - 2; sx0 += 8) ctx.fillRect(sx0, by + 2, 6, bh - 4);
+        ctx.fillStyle = '#FF7A2C';
+        ctx.globalAlpha = 0.7;
+        ctx.fillRect(bx, by, bw, 1.5);
+        ctx.fillRect(bx, by + bh - 1.5, bw, 1.5);
+      }
+      ctx.restore();
+    });
+
+    // Stepped Boss Sanctum stairs & flanking torches
+    (G.map.sanctumStairs || []).forEach(function (st) {
+      var sx = st.x * T, sy = st.y * T, sw = st.w * T, sh = st.h * T;
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(sx, sy + sh, sw, 3);
+      if (st.dir === 'v') {
+        for (var ry = 0; ry < sh; ry += 6) {
+          ctx.fillStyle = ry % 12 === 0 ? 'rgba(255,246,224,0.28)' : 'rgba(20,25,38,0.28)';
+          ctx.fillRect(sx + 1, sy + ry, sw - 2, 2);
+        }
+      } else {
+        for (var rx = 0; rx < sw; rx += 6) {
+          ctx.fillStyle = rx % 12 === 0 ? 'rgba(255,246,224,0.28)' : 'rgba(20,25,38,0.28)';
+          ctx.fillRect(sx + rx, sy + 1, 2, sh - 2);
+        }
+      }
+      ctx.restore();
+    });
+    (G.map.torches || []).forEach(function (tc) {
+      var flick = 0.78 + 0.22 * Math.sin(G.time * 14 + tc.x);
+      ctx.save();
+      ctx.fillStyle = 'rgba(255,168,54,' + (0.24 * flick).toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.arc(tc.x, tc.y - 6, 15 * flick, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#2B2233';
+      ctx.fillRect(Math.round(tc.x - 2), Math.round(tc.y - 8), 4, 8);
+      ctx.fillStyle = '#FF7A2C';
+      ctx.fillRect(Math.round(tc.x - 2), Math.round(tc.y - 11), 4, 4);
+      ctx.fillStyle = '#FFE066';
+      ctx.fillRect(Math.round(tc.x - 1), Math.round(tc.y - 10), 2, 2);
+      ctx.restore();
+    });
+
+    // Ruins Rune Speed Pads
+    (G.map.speedPads || []).forEach(function (sp) {
+      var pulse = 0.55 + 0.35 * Math.sin(G.time * 6 + sp.x);
+      ctx.save();
+      ctx.fillStyle = 'rgba(108,229,245,' + (0.18 * pulse).toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, sp.r || 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(108,229,245,' + (0.75 * pulse).toFixed(2) + ')';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, (sp.r || 13) - 1, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#E8FEFF';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(sp.x - 4, sp.y - 4);
+      ctx.lineTo(sp.x + 2, sp.y);
+      ctx.lineTo(sp.x - 4, sp.y + 4);
+      ctx.moveTo(sp.x + 1, sp.y - 4);
+      ctx.lineTo(sp.x + 6, sp.y);
+      ctx.lineTo(sp.x + 1, sp.y + 4);
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // Spire Magma Vents
+    (G.vents || []).forEach(function (v) {
+      ctx.save();
+      ctx.fillStyle = '#24151B';
+      ctx.beginPath();
+      ctx.ellipse(v.x, v.y, 10, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = v.st === 'erupt' ? '#FFE066' : v.st === 'warn' ? '#FF5A36' : '#B8341F';
+      ctx.beginPath();
+      ctx.ellipse(v.x, v.y, 6, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (v.st === 'warn') {
+        var wp = clamp(1 - v.t / (v.dur || 1.1), 0, 1);
+        ctx.fillStyle = 'rgba(230,72,46,0.22)';
+        ctx.beginPath();
+        ctx.arc(v.x, v.y, v.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,122,44,0.38)';
+        ctx.beginPath();
+        ctx.arc(v.x, v.y, v.r * wp, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#FF5A36';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(v.x, v.y, v.r, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (v.st === 'erupt') {
+        ctx.fillStyle = 'rgba(255,154,61,0.65)';
+        ctx.beginPath();
+        ctx.arc(v.x, v.y, v.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    });
 
     // portal swirl & fountain sparkles
     if (G.map.fountain) {
@@ -1681,6 +1884,17 @@
         ctx.fillRect(Math.round(d.x - 2), Math.round(d.y - 5 + bob), 4, 6);
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(Math.round(d.x - 1), Math.round(d.y - 4 + bob), 1, 3);
+      } else if (d.kind === 'hpOrb' || d.kind === 'mpOrb') {
+        ctx.fillStyle = '#2B2233';
+        ctx.beginPath();
+        ctx.arc(d.x, d.y - 3 + bob, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = d.kind === 'hpOrb' ? '#7CFF8A' : '#6CE5F5';
+        ctx.beginPath();
+        ctx.arc(d.x, d.y - 3 + bob, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(Math.round(d.x - 1), Math.round(d.y - 5 + bob), 1, 1);
       } else {
         ctx.fillStyle = '#2B2233';
         ctx.fillRect(Math.round(d.x - 3), Math.round(d.y - 5 + bob), 6, 7);
@@ -1796,7 +2010,8 @@
     var list = [];
     if (G.mode === 'play' && G.player) list.push({ y: G.player.y, kind: 'player', o: G.player });
     G.npcs.forEach(function (n) { list.push({ y: n.y, kind: 'npc', o: n }); });
-    (G.props || []).forEach(function (pr) { list.push({ y: pr.y, kind: 'prop', o: pr }); });
+    (G.props || []).forEach(function (pr) { if (!(pr.breakable && pr.opened)) list.push({ y: pr.y, kind: 'prop', o: pr }); });
+    (G.shrines || []).forEach(function (sh) { list.push({ y: sh.y, kind: 'shrine', o: sh }); });
     G.wanderers.forEach(function (w) { list.push({ y: w.y, kind: 'wand', o: w }); });
     G.companions.forEach(function (c) { list.push({ y: c.y, kind: 'comp', o: c }); });
     G.enemies.forEach(function (e) { if (!e.hidden) list.push({ y: e.y, kind: e.kind, o: e }); });
@@ -1804,14 +2019,90 @@
 
     list.forEach(function (item) {
       var o = item.o;
-      if (item.kind === 'prop') {
+      if (item.kind === 'shrine') {
+        var sx0 = Math.round(o.x);
+        var sy0 = Math.round(o.y);
+        var ready = !(o.cd > 0);
+        var auraCol = o.kind === 'spring' ? 'rgba(124,255,138,' : o.kind === 'obelisk' ? 'rgba(108,229,245,' : 'rgba(255,154,61,';
+        ctx.fillStyle = 'rgba(0,0,0,0.32)';
+        ctx.beginPath();
+        ctx.ellipse(sx0, sy0 + 2, 11, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (ready) {
+          var sg = 0.22 + 0.14 * Math.sin(G.time * 5 + sx0);
+          ctx.fillStyle = auraCol + sg.toFixed(2) + ')';
+          ctx.beginPath();
+          ctx.arc(sx0, sy0 - 8, 16, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Stone pedestal
+        ctx.fillStyle = '#2B2233';
+        ctx.fillRect(sx0 - 9, sy0 - 5, 18, 7);
+        ctx.fillStyle = '#8F95A8';
+        ctx.fillRect(sx0 - 8, sy0 - 4, 16, 4);
+        if (o.kind === 'spring') {
+          ctx.fillStyle = ready ? '#5CE1E6' : '#4A5568';
+          ctx.fillRect(sx0 - 6, sy0 - 8, 12, 4);
+          ctx.fillStyle = ready ? '#E8FEFF' : '#718096';
+          ctx.fillRect(sx0 - 3, sy0 - 14, 6, 8);
+          ctx.fillStyle = '#797E99';
+          ctx.fillRect(sx0 - 7, sy0 - 15, 2, 11);
+          ctx.fillRect(sx0 + 5, sy0 - 15, 2, 11);
+          ctx.fillRect(sx0 - 7, sy0 - 17, 14, 3);
+        } else if (o.kind === 'obelisk') {
+          var obBob = ready ? Math.sin(G.time * 4) * 2 : 0;
+          ctx.fillStyle = '#2B2233';
+          ctx.fillRect(sx0 - 5, Math.round(sy0 - 20 + obBob), 10, 15);
+          ctx.fillStyle = ready ? '#56B8CC' : '#4A5568';
+          ctx.fillRect(sx0 - 4, Math.round(sy0 - 19 + obBob), 8, 13);
+          ctx.fillStyle = ready ? '#E8FEFF' : '#718096';
+          ctx.fillRect(sx0 - 1, Math.round(sy0 - 16 + obBob), 2, 7);
+        } else {
+          ctx.fillStyle = '#3B3547';
+          ctx.fillRect(sx0 - 7, sy0 - 11, 14, 7);
+          ctx.fillStyle = '#D4AF37';
+          ctx.fillRect(sx0 - 6, sy0 - 10, 12, 2);
+          if (ready) {
+            var fb = Math.sin(G.time * 12) * 1.5;
+            ctx.fillStyle = '#FF6B2C';
+            ctx.fillRect(sx0 - 5, Math.round(sy0 - 17 + fb), 10, 7);
+            ctx.fillStyle = '#FFE066';
+            ctx.fillRect(sx0 - 3, Math.round(sy0 - 15 + fb), 6, 5);
+          }
+        }
+      } else if (item.kind === 'prop') {
         var px0 = Math.round(o.x);
         var py0 = Math.round(o.y);
         ctx.fillStyle = 'rgba(0,0,0,0.28)';
         ctx.beginPath();
-        ctx.ellipse(px0, py0 + 1, 7, 2.8, 0, 0, Math.PI * 2);
+        ctx.ellipse(px0, py0 + 1, o.breakable ? 5.5 : 7, o.breakable ? 2.2 : 2.8, 0, 0, Math.PI * 2);
         ctx.fill();
-        if (o.kind === 'aether') {
+        if (o.kind === 'crate') {
+          ctx.fillStyle = '#2B2233';
+          ctx.fillRect(px0 - 6, py0 - 11, 12, 11);
+          ctx.fillStyle = '#A86E38';
+          ctx.fillRect(px0 - 5, py0 - 10, 10, 9);
+          ctx.fillStyle = '#7A4B22';
+          ctx.fillRect(px0 - 5, py0 - 6, 10, 1);
+          ctx.fillRect(px0 - 1, py0 - 10, 2, 9);
+          ctx.fillStyle = '#D9A066';
+          ctx.fillRect(px0 - 4, py0 - 9, 3, 2);
+        } else if (o.kind === 'urn') {
+          ctx.fillStyle = '#2B2233';
+          ctx.fillRect(px0 - 5, py0 - 10, 10, 10);
+          ctx.fillStyle = '#6B7A99';
+          ctx.fillRect(px0 - 4, py0 - 9, 8, 8);
+          ctx.fillStyle = '#9EC5E6';
+          ctx.fillRect(px0 - 3, py0 - 11, 6, 2);
+          ctx.fillRect(px0 - 3, py0 - 7, 2, 4);
+        } else if (o.kind === 'crystal') {
+          ctx.fillStyle = '#2B2233';
+          ctx.fillRect(px0 - 4, py0 - 12, 8, 12);
+          ctx.fillStyle = '#FF6B2C';
+          ctx.fillRect(px0 - 3, py0 - 11, 6, 10);
+          ctx.fillStyle = '#FFE066';
+          ctx.fillRect(px0 - 2, py0 - 10, 2, 6);
+        } else if (o.kind === 'aether') {
           if (o.opened) {
             ctx.fillStyle = '#2B2233';
             ctx.fillRect(px0 - 5, py0 - 3, 4, 3);
@@ -2177,6 +2468,12 @@
     (G.map.pads || []).forEach(function (pad) {
       drawTag(pad.x, pad.y - 14, pad.kind === 'return' ? 'กลับซันเฮเวน' : 'ประตูมิติ', '#7FE3F0', '#2B2233');
     });
+    (G.shrines || []).forEach(function (sh) {
+      var stxt = sh.cd > 0 ? sh.name + ' (' + Math.ceil(sh.cd) + 's)' : sh.name;
+      var sbg = sh.cd > 0 ? 'rgba(28,34,48,0.85)' : sh.kind === 'spring' ? '#7CFF8A' : sh.kind === 'obelisk' ? '#7FE3F0' : '#FF9A3D';
+      var sfg = sh.cd > 0 ? '#9AA0A6' : '#141926';
+      drawTag(sh.x, sh.y - 22, stxt, sbg, sfg);
+    });
     if (G.save) {
       var lfs = Math.round(9 * view.dpr);
       ctx.font = '700 ' + lfs + 'px "Pixelify Sans", Kanit, sans-serif';
@@ -2184,8 +2481,8 @@
         if (e.dead || e.hidden) return;
         var elv = e.level || 1;
         var diff = elv - G.save.level;
-        var lfg = diff >= 3 ? '#FF5A5A' : diff === 2 ? '#FFD23F' : '#FFF6E0';
-        var txt = 'Lv.' + elv + (diff >= 5 ? ' ☠' : '');
+        var lfg = diff >= 6 ? '#FF5A5A' : diff >= 3 ? '#FFD23F' : '#FFF6E0';
+        var txt = 'Lv.' + elv + (diff >= 6 ? ' ☠' : '');
         var ew = 16 * (e.scale || 1);
         var showHp = e.kind === 'mon' && e.hp < e.maxHp;
         var warn = e.kind === 'mon' && (e.ai === 'charger' || e.ai === 'chaser') && e.st === 'wind';
@@ -2197,7 +2494,7 @@
         var th = lfs + 3 * view.dpr;
         ctx.fillStyle = 'rgba(43,34,51,0.78)';
         ctx.fillRect(pt.x - tw / 2, pt.y - th, tw, th);
-        ctx.strokeStyle = diff >= 3 ? '#FF5A5A' : '#2B2233';
+        ctx.strokeStyle = diff >= 6 ? '#FF5A5A' : '#2B2233';
         ctx.lineWidth = Math.max(1, view.dpr * 0.8);
         ctx.strokeRect(pt.x - tw / 2, pt.y - th, tw, th);
         ctx.fillStyle = lfg;
@@ -2291,6 +2588,84 @@
       var retPad = (G.map.pads || []).filter(function (pd) { return pd.kind === 'return'; })[0];
       if (retPad) {
         drawWaypoint(retPad.x, retPad.y, 'TOWN', '#7FE3F0', '#2B2233');
+      }
+
+      // Compact Canvas Minimap (bottom-left; above joystick on touch)
+      if (G.map && G.player) {
+        if (!G.map._miniCanvas) {
+          var mc = document.createElement('canvas');
+          mc.width = G.map.w;
+          mc.height = G.map.h;
+          var mx = mc.getContext('2d');
+          var isSpire = G.zoneId === 'spire';
+          var isRuins = G.zoneId === 'ruins';
+          for (var my = 0; my < G.map.h; my++) {
+            for (var mx0 = 0; mx0 < G.map.w; mx0++) {
+              var mt = G.map.tiles[my * G.map.w + mx0];
+              mx.fillStyle =
+                mt === 4 ? '#151926'
+                : mt === 2 ? (isSpire ? '#FF6B2C' : '#3B82C4')
+                : mt === 6 ? '#6E4B4B'
+                : mt === 1 || mt === 3 ? (isSpire ? '#7A5442' : isRuins ? '#8C92AB' : '#B89B67')
+                : (isSpire ? '#3D2824' : isRuins ? '#3D6351' : '#3F7A38');
+              mx.fillRect(mx0, my, 1, 1);
+            }
+          }
+          G.map._miniCanvas = mc;
+        }
+        var narrow = window.innerWidth < 560;
+        var mw = (narrow ? 72 : 96) * view.dpr;
+        var mh = (narrow ? 54 : 72) * view.dpr;
+        var mmx = (narrow ? 10 : 12) * view.dpr;
+        var mmy = G.touch
+          ? view.h - (narrow ? 148 : 192) * view.dpr - mh
+          : view.h - 14 * view.dpr - mh;
+        if (mmy > 110 * view.dpr) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(10,14,24,0.84)';
+          ctx.fillRect(mmx - 2 * view.dpr, mmy - 2 * view.dpr, mw + 4 * view.dpr, mh + 4 * view.dpr);
+          ctx.imageSmoothingEnabled = false;
+          ctx.globalAlpha = 0.92;
+          ctx.drawImage(G.map._miniCanvas, mmx, mmy, mw, mh);
+          ctx.globalAlpha = 1;
+          var sxm = mw / (G.map.w * T);
+          var sym = mh / (G.map.h * T);
+          var dot = Math.max(2, 2.4 * view.dpr);
+          // Chest icons (yellow)
+          (G.props || []).forEach(function (pr) {
+            if (pr.opened || pr.kind !== 'chest') return;
+            ctx.fillStyle = '#FFD23F';
+            ctx.fillRect(mmx + pr.x * sxm - dot / 2, mmy + pr.y * sym - dot / 2, dot, dot);
+          });
+          // Shrine icons (cyan/gold)
+          (G.shrines || []).forEach(function (sh) {
+            ctx.fillStyle = sh.kind === 'brazier' ? '#FF9A3D' : '#6CE5F5';
+            ctx.beginPath();
+            ctx.arc(mmx + sh.x * sxm, mmy + sh.y * sym, dot * 0.7, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          // Boss altar icon (red)
+          if (G.map.altar) {
+            ctx.fillStyle = '#FF4A4A';
+            ctx.beginPath();
+            ctx.arc(mmx + G.map.altar.x * sxm, mmy + G.map.altar.y * sym, dot * 0.85, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // Player dot (white with gold ring)
+          ctx.fillStyle = '#FFD23F';
+          ctx.beginPath();
+          ctx.arc(mmx + G.player.x * sxm, mmy + G.player.y * sym, dot * 0.9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(mmx + G.player.x * sxm, mmy + G.player.y * sym, dot * 0.5, 0, Math.PI * 2);
+          ctx.fill();
+          // Gold obsidian frame
+          ctx.strokeStyle = '#C9A24B';
+          ctx.lineWidth = Math.max(1.5, 1.5 * view.dpr);
+          ctx.strokeRect(mmx - 1 * view.dpr, mmy - 1 * view.dpr, mw + 2 * view.dpr, mh + 2 * view.dpr);
+          ctx.restore();
+        }
       }
     }
   }

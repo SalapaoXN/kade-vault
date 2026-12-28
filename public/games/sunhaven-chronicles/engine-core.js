@@ -147,7 +147,9 @@
     banner: 0,
     ambientT: 0,
     hitstop: 0,
-    buffs: { atkElixir: 0 },
+    shrines: [],
+    vents: [],
+    buffs: { atkElixir: 0, cdBoost: 0, atkShrine: 0, speedBoost: 0 },
   };
 
   var view = { w: 0, h: 0, dpr: 1, zoom: 3, vw: 0, vh: 0 };
@@ -303,6 +305,14 @@
       buildings: [],
       pads: [],
       circles: [],
+      bridges: [],
+      speedPads: [],
+      vents: [],
+      shrines: [],
+      breakables: [],
+      eliteSpawns: [],
+      sanctumStairs: [],
+      torches: [],
     };
     return m;
   }
@@ -420,85 +430,310 @@
     var m = newMap(z.w, z.h, z.theme);
     var r = seeded(zoneId.length * 7919 + zoneId.charCodeAt(0) * 31);
     var x, y, i;
-    var cx = Math.floor(m.w / 2);
-    // borders
-    for (y = 0; y < m.h; y++)
-      for (x = 0; x < m.w; x++) if (x < 2 || y < 2 || x >= m.w - 2 || y >= m.h - 2) setTile(m, x, y, 4);
-    // winding path from spawn (bottom) to arena (top)
-    var pathCenters = [];
-    for (y = m.h - 3; y >= 8; y--) {
-      var px = cx + Math.round(Math.sin(y * 0.18) * 7 + Math.sin(y * 0.07 + 1) * 4);
-      pathCenters[y] = px;
-      for (x = px - 1; x <= px + 1; x++) setTile(m, x, y, 1);
-    }
-    // side branches
     m.branchEnds = [];
-    for (i = 0; i < 3; i++) {
-      var by = 14 + i * 10;
-      var dir = i % 2 ? 1 : -1;
-      var bx = pathCenters[by] || cx;
-      var endX = bx;
-      for (x = 0; x < 14; x++) {
-        var tx = clamp(bx + dir * x, 3, m.w - 4);
-        setTile(m, tx, by, 1);
-        setTile(m, tx, by + 1, 1);
-        endX = tx;
+
+    function fillRect(x0, y0, x1, y1, id) {
+      for (var yy = Math.max(2, y0); yy <= Math.min(m.h - 3, y1); yy++) {
+        for (var xx = Math.max(2, x0); xx <= Math.min(m.w - 3, x1); xx++) {
+          setTile(m, xx, yy, id);
+        }
       }
-      m.branchEnds.push({
-        x: endX * T + T / 2,
-        y: (by + 1) * T,
-        kind: i === 1 ? 'aether' : 'chest',
+    }
+    function carvePath(x0, y0, x1, y1, halfW, id) {
+      var steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1) * 2;
+      for (var s = 0; s <= steps; s++) {
+        var cx0 = Math.round(x0 + ((x1 - x0) * s) / steps);
+        var cy0 = Math.round(y0 + ((y1 - y0) * s) / steps);
+        fillRect(cx0 - halfW, cy0 - halfW, cx0 + halfW, cy0 + halfW, id || 1);
+      }
+    }
+    function addBridge(x0, y0, x1, y1, orient, style) {
+      fillRect(x0, y0, x1, y1, 1);
+      m.bridges.push({ x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, orient: orient, style: style });
+    }
+    function carveEllipse(ecx, ecy, rx, ry, id) {
+      for (var yy = Math.max(2, Math.floor(ecy - ry)); yy <= Math.min(m.h - 3, Math.ceil(ecy + ry)); yy++) {
+        for (var xx = Math.max(2, Math.floor(ecx - rx)); xx <= Math.min(m.w - 3, Math.ceil(ecx + rx)); xx++) {
+          var dx = (xx - ecx) / rx;
+          var dy = (yy - ecy) / ry;
+          if (dx * dx + dy * dy <= 1) setTile(m, xx, yy, id);
+        }
+      }
+    }
+
+    // Outer border walls (2 tiles thick)
+    for (y = 0; y < m.h; y++) {
+      for (x = 0; x < m.w; x++) {
+        if (x < 2 || y < 2 || x >= m.w - 2 || y >= m.h - 2) setTile(m, x, y, 4);
+      }
+    }
+
+    var used = {};
+    function markKeepClear(cx0, cy0, rx, ry) {
+      for (var yy = cy0 - ry; yy <= cy0 + ry; yy++) {
+        for (var xx = cx0 - rx; xx <= cx0 + rx; xx++) used[xx + ',' + yy] = 1;
+      }
+    }
+    function placeSolidDecor(type, dx, dy) {
+      if (dx < 2 || dy < 2 || dx >= m.w - 2 || dy >= m.h - 2) return;
+      if (used[dx + ',' + dy]) return;
+      used[dx + ',' + dy] = 1;
+      addDecor(m, type, dx, dy);
+    }
+
+    var spawnTx = 32, spawnTy = 42;
+    var arenaTx = 32, arenaTy = 8, arenaRx = 9, arenaRy = 5;
+    var breakKind = 'crate';
+
+    if (zoneId === 'meadow') {
+      // ===== Zone 1: South -> North River Valley =====
+      spawnTx = 32; spawnTy = 42;
+      arenaTx = 32; arenaTy = 8; arenaRx = 9; arenaRy = 5;
+      breakKind = 'crate';
+
+      // Safe entry camp (South-Center)
+      fillRect(29, 40, 35, 44, 3);
+      markKeepClear(32, 42, 5, 4);
+      m.pads.push({ x: 32 * T + 8, y: 44 * T + 4, kind: 'return' });
+
+      // Elevated Boss Sanctum (North-Center)
+      carveEllipse(arenaTx, arenaTy, arenaRx, arenaRy, 6);
+      fillRect(30, 13, 34, 15, 3);
+      m.sanctumStairs.push({ x: 30, y: 13, w: 5, h: 2, dir: 'v' });
+      [[29, 13], [35, 13], [25, 8], [39, 8]].forEach(function (tp) {
+        m.torches.push({ x: tp[0] * T + 8, y: tp[1] * T + 8 });
+      });
+      markKeepClear(arenaTx, arenaTy, arenaRx + 2, arenaRy + 2);
+
+      // Winding horizontal river across middle (ty 24..27)
+      for (x = 2; x < m.w - 2; x++) {
+        var rMid = 25 + Math.round(Math.sin(x * 0.14) * 1.4);
+        for (y = rMid - 1; y <= rMid + 2; y++) setTile(m, x, y, 2);
+      }
+
+      // 2 wooden bridges (4 tiles wide each)
+      addBridge(15, 22, 18, 29, 'v', 'wood');
+      addBridge(45, 22, 48, 29, 'v', 'wood');
+      markKeepClear(16, 25, 4, 5);
+      markKeepClear(46, 25, 4, 5);
+
+      // Valley roads connecting entry -> both bridges -> sanctum
+      carvePath(32, 40, 16, 30, 2, 1);
+      carvePath(32, 40, 46, 30, 2, 1);
+      carvePath(16, 22, 32, 15, 2, 1);
+      carvePath(46, 22, 32, 15, 2, 1);
+
+      // West Wing (Riverbend): Spring Shrine
+      fillRect(6, 15, 12, 20, 3);
+      carvePath(12, 18, 17, 21, 1, 1);
+      markKeepClear(9, 18, 4, 4);
+      m.shrines.push({ kind: 'spring', name: 'Spring Shrine', x: 9 * T + 8, y: 18 * T + 8, cd: 0 });
+
+      // East Wing (Timber Grove): Enclosed forest cove + Chest + Elite guard
+      fillRect(51, 31, 59, 39, 1);
+      carvePath(46, 35, 52, 35, 1, 1);
+      for (x = 50; x <= 60; x++) {
+        placeSolidDecor('pine', x, 30);
+        placeSolidDecor('tree', x, 40);
+      }
+      for (y = 31; y <= 39; y++) {
+        placeSolidDecor('tree', 60, y);
+        if (y < 33 || y > 37) placeSolidDecor('pine', 50, y);
+      }
+      markKeepClear(55, 35, 4, 4);
+      m.branchEnds.push({ x: 57 * T + 8, y: 35 * T + 8, kind: 'chest' });
+      m.eliteSpawns.push({ x: 53 * T + 8, y: 35 * T + 8 });
+
+      // Extra aether node in SW grove
+      fillRect(7, 32, 11, 36, 1);
+      carvePath(11, 34, 17, 34, 1, 1);
+      markKeepClear(9, 34, 3, 3);
+      m.branchEnds.push({ x: 9 * T + 8, y: 34 * T + 8, kind: 'aether' });
+
+    } else if (zoneId === 'ruins') {
+      // ===== Zone 2: West -> East Pillared Halls =====
+      spawnTx = 6; spawnTy = 24;
+      arenaTx = 55; arenaTy = 24; arenaRx = 6; arenaRy = 8;
+      breakKind = 'urn';
+
+      // Safe entry camp (West Gate)
+      fillRect(4, 21, 9, 27, 3);
+      markKeepClear(6, 24, 4, 5);
+      m.pads.push({ x: 4 * T + 8, y: 24 * T + 8, kind: 'return' });
+
+      // Elevated Boss Sanctum (East Dais)
+      carveEllipse(arenaTx, arenaTy, arenaRx, arenaRy, 6);
+      fillRect(47, 22, 49, 26, 3);
+      m.sanctumStairs.push({ x: 47, y: 22, w: 2, h: 5, dir: 'h' });
+      [[47, 21], [47, 27], [55, 15], [55, 33]].forEach(function (tp) {
+        m.torches.push({ x: tp[0] * T + 8, y: tp[1] * T + 8 });
+      });
+      markKeepClear(arenaTx, arenaTy, arenaRx + 2, arenaRy + 2);
+
+      // Horizontal ruined dividing walls forming upper, middle, lower corridors
+      fillRect(12, 18, 46, 19, 4);
+      fillRect(12, 29, 46, 30, 4);
+      // Wide cross-passages (4 tiles wide) through walls
+      [18, 32, 43].forEach(function (gx) {
+        fillRect(gx, 18, gx + 3, 19, 3);
+        fillRect(gx, 29, gx + 3, 30, 3);
+      });
+
+      // Flagstone halls for upper, middle, lower corridors
+      fillRect(10, 12, 47, 16, 1);
+      fillRect(10, 22, 47, 26, 3);
+      fillRect(10, 32, 47, 36, 1);
+      // Connect west gate to all 3 corridors
+      fillRect(9, 12, 12, 36, 1);
+      // Connect east end of all 3 corridors to boss sanctum
+      fillRect(44, 12, 47, 36, 1);
+
+      // North Wing (Collapsed Hall): Aether Obelisk shrine
+      fillRect(26, 3, 40, 10, 4);
+      fillRect(28, 4, 38, 9, 3);
+      fillRect(31, 9, 35, 12, 3); // 5-tile wide doorway
+      markKeepClear(33, 7, 5, 4);
+      m.shrines.push({ kind: 'obelisk', name: 'Aether Obelisk', x: 33 * T + 8, y: 6 * T + 8, cd: 0 });
+
+      // South Wing (Sunken Vault): Guaranteed Chest + Elite guard
+      fillRect(26, 38, 40, 45, 4);
+      fillRect(28, 39, 38, 44, 3);
+      fillRect(31, 36, 35, 39, 3); // 5-tile wide doorway
+      markKeepClear(33, 41, 5, 4);
+      m.branchEnds.push({ x: 36 * T + 8, y: 42 * T + 4, kind: 'chest' });
+      m.eliteSpawns.push({ x: 31 * T + 8, y: 42 * T + 4 });
+
+      // Extra aether node in NW alcove
+      fillRect(13, 5, 19, 9, 3);
+      fillRect(15, 9, 17, 12, 1);
+      markKeepClear(16, 7, 3, 3);
+      m.branchEnds.push({ x: 16 * T + 8, y: 7 * T + 8, kind: 'aether' });
+
+      // Solid projectile-blocking stone pillars along corridors (leaving >= 3 tiles clearance)
+      [[15, 24], [24, 24], [38, 24], [24, 14], [39, 14], [24, 34], [39, 34]].forEach(function (pl) {
+        placeSolidDecor('pillar', pl[0], pl[1]);
+      });
+
+      // 4 glowing Rune Speed Pads
+      [[16, 22], [28, 14], [28, 34], [41, 24]].forEach(function (sp) {
+        m.speedPads.push({ x: sp[0] * T + 8, y: sp[1] * T + 8, r: 13 });
+        markKeepClear(sp[0], sp[1], 1, 1);
+      });
+
+    } else {
+      // ===== Zone 3 (spire): SW -> NE Volcanic Switchback =====
+      spawnTx = 8; spawnTy = 41;
+      arenaTx = 53; arenaTy = 9; arenaRx = 8; arenaRy = 6;
+      breakKind = 'crystal';
+
+      // Diagonal lava channels perpendicular to SW->NE ascent (x - y = -12 and x - y = +18)
+      for (y = 2; y < m.h - 2; y++) {
+        for (x = 2; x < m.w - 2; x++) {
+          var diag = x - y;
+          if (Math.abs(diag - -12) <= 2 || Math.abs(diag - 18) <= 2) {
+            setTile(m, x, y, 2);
+          }
+        }
+      }
+
+      // Safe entry camp (Southwest Foothills)
+      fillRect(5, 38, 12, 44, 3);
+      markKeepClear(8, 41, 5, 4);
+      m.pads.push({ x: 6 * T + 8, y: 42 * T + 8, kind: 'return' });
+
+      // Elevated Boss Sanctum (Northeast Caldera)
+      carveEllipse(arenaTx, arenaTy, arenaRx, arenaRy, 6);
+      fillRect(44, 12, 47, 15, 3);
+      m.sanctumStairs.push({ x: 44, y: 12, w: 4, h: 3, dir: 'v' });
+      [[44, 11], [48, 16], [53, 3], [60, 9]].forEach(function (tp) {
+        m.torches.push({ x: tp[0] * T + 8, y: tp[1] * T + 8 });
+      });
+      markKeepClear(arenaTx, arenaTy, arenaRx + 2, arenaRy + 2);
+
+      // Northwest Ridge: Ember Brazier shrine
+      fillRect(6, 6, 14, 13, 3);
+      markKeepClear(10, 10, 5, 4);
+      m.shrines.push({ kind: 'brazier', name: 'Ember Brazier', x: 10 * T + 8, y: 9 * T + 8, cd: 0 });
+
+      // Southeast Pit: Basalt island surrounded by lava moat + Chest + Elite guard
+      fillRect(48, 34, 60, 45, 2);
+      fillRect(50, 36, 58, 43, 3);
+      addBridge(46, 38, 51, 41, 'h', 'basalt');
+      markKeepClear(54, 40, 5, 4);
+      m.branchEnds.push({ x: 56 * T + 8, y: 40 * T + 8, kind: 'chest' });
+      m.eliteSpawns.push({ x: 52 * T + 8, y: 39 * T + 8 });
+
+      // 4 Basalt Bridges (4–5 tiles wide) crossing the two diagonal lava channels
+      addBridge(11, 24, 19, 28, 'h', 'basalt');
+      addBridge(24, 37, 32, 41, 'h', 'basalt');
+      addBridge(32, 15, 40, 19, 'h', 'basalt');
+      addBridge(43, 26, 51, 30, 'h', 'basalt');
+      markKeepClear(15, 26, 4, 3);
+      markKeepClear(28, 39, 4, 3);
+      markKeepClear(36, 17, 4, 3);
+      markKeepClear(47, 28, 4, 3);
+
+      // S-curve / split volcanic switchback roads
+      carvePath(10, 39, 15, 28, 2, 1);
+      carvePath(11, 40, 26, 39, 2, 1);
+      carvePath(15, 24, 10, 13, 2, 1);
+      carvePath(19, 26, 34, 17, 2, 1);
+      carvePath(31, 39, 45, 39, 2, 1);
+      carvePath(32, 37, 44, 28, 2, 1);
+      carvePath(39, 17, 46, 14, 2, 1);
+      carvePath(49, 27, 47, 15, 2, 1);
+
+      // Extra aether node on central volcanic ridge
+      markKeepClear(28, 27, 3, 3);
+      m.branchEnds.push({ x: 28 * T + 8, y: 27 * T + 8, kind: 'aether' });
+
+      // 5 periodic Magma Vents along switchback paths
+      [[22, 34], [24, 21], [35, 29], [42, 19], [38, 38]].forEach(function (vp) {
+        if (getTile(m, vp[0], vp[1]) === 2) setTile(m, vp[0], vp[1], 1);
+        m.vents.push({ x: vp[0] * T + 8, y: vp[1] * T + 8, r: 24 });
+        markKeepClear(vp[0], vp[1], 1, 1);
       });
     }
-    // arena
-    var ar = { x: cx, y: 9, rx: 9, ry: 6 };
-    for (y = 2; y < 17; y++)
-      for (x = cx - 11; x <= cx + 11; x++) {
-        var ddx = (x - ar.x) / ar.rx;
-        var ddy = (y - ar.y) / ar.ry;
-        if (ddx * ddx + ddy * ddy <= 1) setTile(m, x, y, 6);
-      }
-    // pools / lava
-    for (i = 0; i < 7; i++) {
-      var pcx = 5 + Math.floor(r() * (m.w - 10));
-      var pcy = 18 + Math.floor(r() * (m.h - 26));
-      var rad = 2 + r() * 2.5;
-      if (Math.abs(pcx - (pathCenters[pcy] || cx)) < rad + 3) continue;
-      for (y = Math.floor(pcy - rad); y <= pcy + rad; y++)
-        for (x = Math.floor(pcx - rad * 1.4); x <= pcx + rad * 1.4; x++) {
-          var qx = (x - pcx) / (rad * 1.4);
-          var qy = (y - pcy) / rad;
-          if (qx * qx + qy * qy <= 1 && getTile(m, x, y) === 0) setTile(m, x, y, 2);
-        }
-    }
-    // decor scatter
+
+    // Scatter ambient decor (preserving roads, plazas, water/lava, bridges & key areas)
     var set = FIELD_DECOR[z.theme];
-    var used = {};
-    var spawnX = cx;
-    var spawnY = m.h - 4;
-    for (i = 0; i < 420; i++) {
+    for (i = 0; i < 340; i++) {
       x = 2 + Math.floor(r() * (m.w - 4));
       y = 2 + Math.floor(r() * (m.h - 4));
       if (getTile(m, x, y) !== 0 || used[x + ',' + y]) continue;
-      if (Math.abs(x - spawnX) < 4 && Math.abs(y - spawnY) < 4) continue;
+      if (Math.abs(x - spawnTx) < 6 && Math.abs(y - spawnTy) < 6) continue;
       var nearPath = false;
-      for (var k = -1; k <= 1 && !nearPath; k++) for (var j = -1; j <= 1; j++) if (getTile(m, x + j, y + k) === 1 || getTile(m, x + j, y + k) === 6) nearPath = true;
-      var solid = r() < 0.42 && !nearPath;
+      for (var k = -1; k <= 1 && !nearPath; k++) {
+        for (var j = -1; j <= 1; j++) {
+          var nt = getTile(m, x + j, y + k);
+          if (nt === 1 || nt === 3 || nt === 6) nearPath = true;
+        }
+      }
+      var isSolid = r() < 0.36 && !nearPath;
       used[x + ',' + y] = 1;
-      addDecor(m, solid ? set.solid[Math.floor(r() * set.solid.length)] : set.soft[Math.floor(r() * set.soft.length)], x, y);
+      addDecor(m, isSolid ? set.solid[Math.floor(r() * set.solid.length)] : set.soft[Math.floor(r() * set.soft.length)], x, y);
     }
-    // arena pillars / crystals ring
-    for (i = 0; i < 8; i++) {
-      var a = (i / 8) * Math.PI * 2;
-      var ax = Math.round(ar.x + Math.cos(a) * (ar.rx + 1));
-      var ay = Math.round(ar.y + Math.sin(a) * (ar.ry + 1));
-      if (getTile(m, ax, ay) === 0 && ay > 2) addDecor(m, z.theme === 'meadow' ? 'pine' : z.theme === 'ruins' ? 'pillar' : 'crystal', ax, ay);
+
+    // Scatter 14 destructible breakables along walkable paths/edges
+    var bTries = 0;
+    while (m.breakables.length < 14 && bTries < 400) {
+      bTries++;
+      x = 4 + Math.floor(r() * (m.w - 8));
+      y = 4 + Math.floor(r() * (m.h - 8));
+      var bt = getTile(m, x, y);
+      if ((bt !== 1 && bt !== 0) || used[x + ',' + y]) continue;
+      if (Math.hypot(x - spawnTx, y - spawnTy) < 7) continue;
+      if (Math.hypot(x - arenaTx, y - arenaTy) < arenaRx + 3) continue;
+      var bx = x * T + 8, by = y * T + 8;
+      var tooClose = m.breakables.some(function (b) { return Math.hypot(b.x - bx, b.y - by) < 56; });
+      if (tooClose) continue;
+      used[x + ',' + y] = 1;
+      m.breakables.push({ kind: breakKind, x: bx, y: by });
     }
-    m.arena = { x: ar.x * T + T / 2, y: ar.y * T + T / 2 };
+
+    m.arena = { x: arenaTx * T + 8, y: arenaTy * T + 8 };
     m.altar = { x: m.arena.x, y: m.arena.y };
-    m.spawn = { x: spawnX * T + T / 2, y: (spawnY - 1) * T + T / 2 };
-    m.pads.push({ x: spawnX * T + T / 2, y: (m.h - 3) * T + T / 2 - 4, kind: 'return' });
-    for (y = m.h - 6; y < m.h - 2; y++) for (x = spawnX - 2; x <= spawnX + 2; x++) setTile(m, x, y, 3);
+    m.spawn = { x: spawnTx * T + 8, y: spawnTy * T + 8 };
     finalizeMap(m);
     return m;
   }

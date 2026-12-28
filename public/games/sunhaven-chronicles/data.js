@@ -182,11 +182,14 @@
     else if (cls.id === 'mage') atk = wp + s.int * 2.5 + lv * 1.5;
     else atk = wp + s.agi * 1.7 + s.str * 0.8 + lv * 1.5;
     if (buffs && buffs.atkElixir > 0) atk *= 1.25;
+    if (buffs && buffs.atkShrine > 0) atk *= 1.2;
     var skillAtk = atk * (1 + s.int * 0.012);
     var maxHp = Math.round(cls.hpBase + s.vit * 14 + lv * 10 + eq.maxHp);
     if (relic === 'moss_crown') maxHp = Math.round(maxHp * 1.15);
     var mpRegen = 1.2 + s.int * 0.12;
     if (relic === 'aether_core') mpRegen *= 1.2;
+    var cdMult = (relic === 'aether_core' ? 0.85 : 1) * (buffs && buffs.cdBoost > 0 ? 0.75 : 1);
+    var moveSpd = 74 * (1 + Math.min(0.35, s.agi * 0.006)) * (buffs && buffs.speedBoost > 0 ? 1.35 : 1);
     var d = {
       stats: s,
       maxHp: maxHp,
@@ -194,9 +197,9 @@
       def: Math.round((cls.defBase + s.vit * 1.4 + lv * 0.8 + eq.def) * 10) / 10,
       crit: Math.min(0.75, crit),
       critMult: 1.7 + (relic === 'ignis_fang' ? 0.2 : 0),
-      cdMult: relic === 'aether_core' ? 0.85 : 1,
+      cdMult: cdMult,
       atkSpeed: 1 + s.agi * 0.018,
-      move: 74 * (1 + Math.min(0.35, s.agi * 0.006)),
+      move: moveSpd,
       atk: Math.round(atk),
       skillAtk: Math.round(skillAtk),
       mpRegen: mpRegen,
@@ -233,7 +236,7 @@
 
   // Monster archetypes. Scaled dynamically by individual level via monsterStats().
   var MONSTERS = {
-    slime: { id: 'slime', name: 'Moss Slime', sprite: 'slime', ai: 'hopper', lvRange: [2, 4], hpMult: 0.8, atkMult: 0.9, expMult: 0.9, goldMult: 0.9, speed: 38, radius: 6 },
+    slime: { id: 'slime', name: 'Moss Slime', sprite: 'slime', ai: 'hopper', lvRange: [1, 4], hpMult: 0.8, atkMult: 0.9, expMult: 0.9, goldMult: 0.9, speed: 38, radius: 6 },
     shaman: { id: 'shaman', name: 'Sprout Shaman', sprite: 'shaman', ai: 'ranged', lvRange: [5, 7], hpMult: 0.72, atkMult: 1.0, expMult: 1.0, goldMult: 1.0, speed: 30, radius: 6, shot: { speed: 92, color: '#7CD957' } },
     boar: { id: 'boar', name: 'Thorn Boar', sprite: 'boar', ai: 'charger', lvRange: [7, 9], hpMult: 1.1, atkMult: 1.15, expMult: 1.15, goldMult: 1.15, speed: 34, radius: 7 },
     bat: { id: 'bat', name: 'Dusk Bat', sprite: 'bat', ai: 'chaser', lvRange: [11, 15], hpMult: 0.72, atkMult: 0.92, expMult: 0.92, goldMult: 0.95, speed: 62, radius: 6 },
