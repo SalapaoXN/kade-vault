@@ -864,9 +864,18 @@ kbd {
 .sh-screen {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding:
+    max(12px, env(safe-area-inset-top, 0px))
+    max(12px, env(safe-area-inset-right, 0px))
+    max(12px, env(safe-area-inset-bottom, 0px))
+    max(12px, env(safe-area-inset-left, 0px));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
   z-index: 10;
 }
 .sh-title {
@@ -875,6 +884,12 @@ kbd {
 .sh-title-card,
 .sh-create-card,
 .sh-death-card {
+  margin: auto;
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
   background: linear-gradient(180deg, var(--obs-2), var(--obs-0));
   border: 2.5px solid var(--gold);
   box-shadow: inset 0 1px 0 rgba(242, 207, 116, 0.3), 0 16px 40px rgba(0, 0, 0, 0.72), 0 4px 0 var(--ink);
@@ -1785,8 +1800,38 @@ kbd {
     padding: 0 14px;
     font-size: 14px;
   }
+  .sh-create-card {
+    padding: 14px 12px;
+  }
+  .sh-create-card h2 {
+    margin: 0 0 10px;
+    font-size: 20px;
+  }
   .sh-class-grid {
     grid-template-columns: 1fr;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .sh-class {
+    padding: 8px 10px;
+  }
+  .sh-class img {
+    width: 48px;
+    height: 48px;
+  }
+  .sh-class .sh-class-skills {
+    margin-top: 4px;
+  }
+  .sh-class .sh-class-skills img {
+    width: 22px;
+    height: 22px;
+  }
+  .sh-name-field {
+    margin-bottom: 10px;
+  }
+  .sh-name-field input {
+    padding: 7px 10px;
+    font-size: 16px;
   }
   .sh-forge {
     grid-template-columns: 1fr;
@@ -1804,5 +1849,55 @@ kbd {
   }
   .sh-equip-grid {
     gap: 5px;
+  }
+}
+
+/* Short landscape viewports (e.g. iPhone landscape): keep character create controls comfortably reachable */
+@media (max-height: 520px) {
+  .sh-title-card,
+  .sh-create-card,
+  .sh-death-card {
+    padding: 12px 16px;
+  }
+  .sh-create-card h2 {
+    margin: 0 0 8px;
+    font-size: 18px;
+  }
+  .sh-class-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .sh-class {
+    padding: 6px 6px 8px;
+  }
+  .sh-class img {
+    width: 44px;
+    height: 44px;
+    margin: 0 auto 2px;
+  }
+  .sh-class strong {
+    font-size: 14px;
+  }
+  .sh-class span {
+    font-size: 11px;
+  }
+  .sh-class .sh-class-skills {
+    margin-top: 3px;
+  }
+  .sh-class .sh-class-skills img {
+    width: 20px;
+    height: 20px;
+  }
+  .sh-name-field {
+    margin-bottom: 8px;
+    font-size: 12px;
+  }
+  .sh-name-field input {
+    padding: 6px 10px;
+    font-size: 15px;
+  }
+  .sh-warn {
+    margin-top: 6px;
   }
 }
