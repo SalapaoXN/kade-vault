@@ -1006,6 +1006,13 @@
     particles(e.x, e.y - 6, e.kind === 'boss' || e.elite ? '#FFD23F' : '#FFFFFF', e.kind === 'boss' ? 60 : e.elite ? 24 : 12, e.kind === 'boss' ? 160 : 90, 0.6, e.kind === 'boss' ? 3 : 2);
     A.play('enemyDie');
     if (e.kind === 'boss') return H.onBossDefeated(e);
+    if (e.id === 'imp') {
+      G.hazards.push({
+        kind: 'circle', x: e.x, y: e.y, r: 30, delay: 0.65,
+        dmg: e.atk * 1.25, color: '#FF7A2C', small: true, srcLevel: e.level,
+      });
+      particles(e.x, e.y - 4, '#FF7A2C', 10, 75, 0.35, 2);
+    }
     if (!rewarded) return;
     G.streak = (G.streak || 0) + 1;
     G.streakT = 10;
