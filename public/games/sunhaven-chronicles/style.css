@@ -444,6 +444,40 @@ kbd {
   font-size: 11px;
   margin-top: 3px;
 }
+.sh-tr-sec {
+  padding-left: 7px;
+  border-left: 2.5px solid var(--gold);
+}
+.sh-tr-sec + .sh-tr-sec {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(240, 232, 213, 0.2);
+}
+.sh-tr-sec--main {
+  border-left-color: var(--gold);
+}
+.sh-tr-sec--local {
+  border-left-color: var(--sky);
+}
+.sh-tr-sec--local h3 {
+  color: var(--sky);
+}
+.sh-tr-sec--local h3 small,
+.sh-tr-badge--local {
+  color: #7cff8a;
+}
+.sh-tr-label {
+  display: block;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin-bottom: 1px;
+}
+.sh-tr-sec--local .sh-tr-label {
+  color: var(--sky);
+}
 
 .sh-interact-hint {
   position: absolute;
@@ -1689,6 +1723,10 @@ kbd {
   }
 }
 
+.is-touch .sh-tracker {
+  max-height: calc(100dvh - 300px);
+  overflow-y: auto;
+}
 /* iPhone portrait & compact touch screens: prevent joystick/button overlap and respect safe areas */
 @media (max-width: 560px) {
   .sh-player {
@@ -1717,8 +1755,14 @@ kbd {
     top: calc(56px + env(safe-area-inset-top, 0px));
     right: max(8px, env(safe-area-inset-right, 0px));
     width: 162px;
-    padding: 6px 8px;
-    font-size: 11px;
+    padding: 5px 7px;
+    font-size: 10.5px;
+    max-height: calc(100dvh - 315px);
+    overflow-y: auto;
+  }
+  .sh-tr-sec + .sh-tr-sec {
+    margin-top: 5px;
+    padding-top: 4px;
   }
   .sh-chat {
     display: none;

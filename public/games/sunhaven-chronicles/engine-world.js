@@ -38,7 +38,7 @@
       hp: G.d.maxHp, mp: G.d.maxMp,
       atkCd: 0, dashCd: 0, dashT: 0, dashDx: 0, dashDy: 0, dashGhostT: 0, iframes: 0,
       skillCd: [0, 0, 0], walkT: 0, moving: false, flash: 0,
-      aegis: 0, barrage: 0, barrageT: 0, potionCd: 0, swingT: 0, swingAng: 0, leap: null,
+      aegis: 0, barrage: 0, barrageT: 0, potionCd: 0, swingT: 0, swingMax: 0.2, swingAng: 0, leap: null,
       combo: 0, comboT: 0,
       lastHurt: -99, lastAttack: -99,
     };
@@ -143,6 +143,7 @@
   function breakProp(pr) {
     if (!pr || !pr.breakable || pr.opened) return;
     pr.opened = true;
+    if (H.zoneQuestProgress) H.zoneQuestProgress('break', pr.kind, G.zoneId);
     var z = D.ZONES[G.zoneId] || { mult: 1 };
     var mult = z.mult || 1;
     var pCol = pr.kind === 'crate' ? '#C48A4B' : pr.kind === 'urn' ? '#9EC5E6' : '#FF8A3D';
@@ -185,6 +186,7 @@
       var range = finisher ? atk.range + 7 : atk.range;
       var arc = finisher ? atk.arc + 0.75 : atk.arc;
       p.swingT = finisher ? 0.24 : 0.2;
+      p.swingMax = p.swingT;
       p.swingAng = p.aim;
       A.play(finisher ? 'slam' : 'swing');
       for (var i = 0; i < G.enemies.length; i++) {
@@ -212,6 +214,9 @@
       }
       effect({ type: 'slash', x: p.x, y: p.y - 6, ang: p.aim, r: range, arc: arc, life: finisher ? 0.22 : 0.18, color: finisher ? '#FFE9A8' : '#FFFFFF', heavy: finisher });
     } else {
+      p.swingT = finisher ? 0.2 : 0.15;
+      p.swingMax = p.swingT;
+      p.swingAng = p.aim;
       if (finisher) {
         shootPlayerProjectile(atk.type, p.aim - 0.09, dmg * 0.72, atk.speed, atk.life);
         shootPlayerProjectile(atk.type, p.aim + 0.09, dmg * 0.72, atk.speed, atk.life);
@@ -263,6 +268,9 @@
     p.mp -= sk.mp;
     p.skillCd[slot] = D.skillRankCd(sk.cd, rank) * (G.d.cdMult || 1);
     p.aim = currentAim();
+    p.swingT = Math.max(p.swingT, 0.2);
+    p.swingMax = Math.max(p.swingMax || 0.2, 0.2);
+    p.swingAng = p.aim;
     var pow = skillPower(id);
     A.play('cast');
     var i, list;
@@ -631,6 +639,9 @@
         var a = t ? Math.atan2(t.y - 4 - (p.y - 6), t.x - p.x) + rand(-0.06, 0.06) : p.aim + rand(-0.15, 0.15);
         p.aim = a;
         p.face = Math.cos(a) >= 0 ? 1 : -1;
+        p.swingT = 0.08;
+        p.swingMax = 0.08;
+        p.swingAng = a;
         shootPlayerProjectile('arrow', a, p.barragePow, 325, 0.62, { glow: true, trailColor: '#B4EB42' });
         particles(p.x + Math.cos(a) * 8, p.y - 6 + Math.sin(a) * 8, '#E9FF97', 3, 60, 0.16, 2);
         A.play('shoot');
@@ -696,11 +707,26 @@
           });
         }
       }
+      var localTargets = {};
+      var localZq = G.save && G.save.zoneQuests && G.save.zoneQuests[G.zoneId];
+      if (localZq && localZq.active && D.ZONE_QUESTS && D.ZONE_QUESTS[G.zoneId]) {
+        var zqData = D.ZONE_QUESTS[G.zoneId];
+        var lqDef = zqData.chain.filter(function (q) { return q.id === localZq.active.id; })[0] ||
+          (zqData.repeatable && zqData.repeatable.id === localZq.active.id ? zqData.repeatable : null);
+        if (lqDef && lqDef.goals) {
+          lqDef.goals.forEach(function (g, gi) {
+            if (g.kind === 'kill' && g.target !== 'any' && (localZq.active.counts[gi] || 0) < g.count) {
+              localTargets[g.target] = true;
+            }
+          });
+        }
+      }
       var weights = ids.map(function (mid) {
         var lr = D.MONSTERS[mid].lvRange || [1, D.MAX_LEVEL];
         var midLv = (lr[0] + lr[1]) / 2;
         var w = Math.max(0.25, 1.4 / (1 + Math.abs(midLv - lv) * 0.45));
         if (questTargets[mid]) w *= 1.8;
+        if (localTargets[mid]) w *= 1.5;
         return w;
       });
       var totalW = 0;
@@ -1145,7 +1171,7 @@
     }
     if (Math.random() < 0.035) dropLoot(e.x, e.y, 'potion', 1);
     G.save.totalKills = (G.save.totalKills || 0) + 1;
-    H.questProgress(e.id, G.zoneId, false);
+    H.questProgress(e.id, G.zoneId, false, !!e.elite);
   }
 
   function openProp(pr) {
@@ -1173,6 +1199,7 @@
       awardItemDrop(pr.x, pr.y, D.generateGear(pick(['weapon', 'armor', 'ring']), chestLv, D.rollRarity('chest'), G.save.classId));
       if (Math.random() < 0.65) awardItemDrop(pr.x, pr.y, D.makeStackItem(rollConsumableId(), 1), true);
       floater(pr.x, pr.y - 20, 'TREASURE!', '#FFD23F', true);
+      if (H.zoneQuestProgress) H.zoneQuestProgress('chest', 'chest', G.zoneId);
     }
     H.persist();
   }
@@ -1604,6 +1631,7 @@
       return;
     }
     sh.cd = 45;
+    if (H.zoneQuestProgress) H.zoneQuestProgress('shrine', sh.kind, G.zoneId);
     G.buffs = G.buffs || { atkElixir: 0, cdBoost: 0, atkShrine: 0, speedBoost: 0 };
     if (sh.kind === 'spring') {
       var h = Math.round(G.d.maxHp * 0.5);

@@ -198,6 +198,18 @@
     s.forge = s.equipment.weapon.forge;
     if (!Array.isArray(s.inventory)) s.inventory = [];
     if (s.inventory.length > D.INV_MAX) s.inventory.length = D.INV_MAX;
+    if (!s.zoneQuests || typeof s.zoneQuests !== 'object') s.zoneQuests = {};
+    D.ZONE_ORDER.forEach(function (zid) {
+      var zq = s.zoneQuests[zid];
+      if (!zq || typeof zq !== 'object') {
+        s.zoneQuests[zid] = { idx: 0, active: null };
+      } else {
+        if (typeof zq.idx !== 'number' || zq.idx < 0) zq.idx = 0;
+        if (!zq.active || typeof zq.active !== 'object' || !zq.active.id || !Array.isArray(zq.active.counts)) {
+          zq.active = null;
+        }
+      }
+    });
     return s;
   }
   function addItem(item) {
@@ -381,14 +393,18 @@
     // east gate edge (wall behind portal)
     for (y = 14; y <= 18; y++) setTile(m, m.w - 1, y, 4);
 
-    m.buildings.push({ x: 18, y: 1, w: 8, h: 6, label: 'GUILD HALL', roof: '#3A7BD5', roofLo: '#2B5EA8', wall: '#F4EBD3', plate: '#F5C542' });
-    m.buildings.push({ x: 2, y: 8, w: 6, h: 5, label: 'FORGE', roof: '#E6482E', roofLo: '#B8341F', wall: '#E8D2B0', plate: '#F5C542' });
-    m.buildings.push({ x: 2, y: 17, w: 6, h: 5, label: 'TAVERN', roof: '#3FA34D', roofLo: '#2E7A3A', wall: '#F1E3C4', plate: '#FFF6E0' });
-    m.buildings.push({ x: 32, y: 4, w: 6, h: 5, label: 'QUESTS', roof: '#B35CE0', roofLo: '#8A3FB0', wall: '#F4EBD3', plate: '#FFF6E0' });
+    m.buildings.push({ x: 18, y: 1, w: 8, h: 6, kind: 'guild', label: 'GUILD HALL', roof: '#3A7BD5', roofLo: '#245294', roofHi: '#6FA3F2', wall: '#F4EBD3', plate: '#F5C542', chimney: { ox: 22, oy: -2 } });
+    m.buildings.push({ x: 2, y: 8, w: 6, h: 5, kind: 'forge', label: 'FORGE', roof: '#E6482E', roofLo: '#A32B19', roofHi: '#FF7D66', wall: '#E8D2B0', plate: '#F5C542', chimney: { ox: 72, oy: -2 } });
+    m.buildings.push({ x: 2, y: 17, w: 6, h: 5, kind: 'tavern', label: 'TAVERN', roof: '#3FA34D', roofLo: '#246E30', roofHi: '#74D17F', wall: '#F1E3C4', plate: '#FFF6E0', chimney: { ox: 18, oy: -2 } });
+    m.buildings.push({ x: 32, y: 4, w: 6, h: 5, kind: 'quests', label: 'QUESTS', roof: '#B35CE0', roofLo: '#77329C', roofHi: '#D896FF', wall: '#F4EBD3', plate: '#FFF6E0', chimney: { ox: 74, oy: -2 } });
 
     // decor
     [[12, 10], [31, 10], [12, 23], [31, 23], [17, 16], [26, 16]].forEach(function (p) {
       addDecor(m, 'lamp', p[0], p[1]);
+    });
+    // flowerbeds flanking plaza corners & building fronts (non-solid)
+    [[13, 9], [16, 9], [27, 9], [30, 9], [15, 24], [18, 24], [25, 24], [28, 24]].forEach(function (p) {
+      if (getTile(m, p[0], p[1]) === 0) addDecor(m, 'flowerbed', p[0], p[1]);
     });
     addDecor(m, 'anvil', 9, 11);
     addDecor(m, 'crate', 9, 9);

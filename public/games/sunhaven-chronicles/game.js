@@ -90,7 +90,144 @@
     H.persist();
     updateTracker();
   }
-  function questProgress(monId, zoneId, isBoss) {
+  // ---------- zone quests ----------
+  function zoneQuestState(zoneId) {
+    var s = G.save;
+    if (!s || !D.ZONE_QUESTS || !D.ZONE_QUESTS[zoneId]) return null;
+    if (!s.zoneQuests || typeof s.zoneQuests !== 'object') s.zoneQuests = {};
+    if (!s.zoneQuests[zoneId]) s.zoneQuests[zoneId] = { idx: 0, active: null };
+    return s.zoneQuests[zoneId];
+  }
+  function zoneQuestDef(zoneId, qid) {
+    var zqData = D.ZONE_QUESTS && D.ZONE_QUESTS[zoneId];
+    if (!zqData || !qid) return null;
+    var hit = zqData.chain.filter(function (q) { return q.id === qid; })[0];
+    if (hit) return hit;
+    if (zqData.repeatable && zqData.repeatable.id === qid) return zqData.repeatable;
+    return null;
+  }
+  function nextZoneQuest(zoneId) {
+    var zqData = D.ZONE_QUESTS && D.ZONE_QUESTS[zoneId];
+    var zq = zoneQuestState(zoneId);
+    if (!zqData || !zq) return null;
+    if (zq.idx < zqData.chain.length) return zqData.chain[zq.idx];
+    return zqData.repeatable || null;
+  }
+  function rollZoneQuestGear(rollKind, zoneId) {
+    var z = D.ZONES[zoneId] || { minLv: 1, maxLv: D.MAX_LEVEL };
+    var lv = clamp(Math.max(G.save.level || 1, z.minLv || 1), z.minLv || 1, z.maxLv || D.MAX_LEVEL);
+    var r = Math.random();
+    var rar = 'uncommon';
+    if (rollKind === 'uncommon_rare') rar = r < 0.45 ? 'rare' : 'uncommon';
+    else if (rollKind === 'rare_plus') rar = r < 0.08 ? 'legendary' : r < 0.35 ? 'epic' : 'rare';
+    else if (rollKind === 'epic_rare') rar = r < 0.12 ? 'legendary' : r < 0.62 ? 'epic' : 'rare';
+    return D.generateGear(pick(['weapon', 'armor', 'ring']), lv, rar, G.save.classId);
+  }
+  function gearRollLabel(rollKind) {
+    if (rollKind === 'uncommon_rare') return 'สุ่มอุปกรณ์ Uncommon/Rare';
+    if (rollKind === 'rare_plus') return 'การันตีอุปกรณ์ Rare+';
+    if (rollKind === 'epic_rare') return 'การันตีอุปกรณ์ Rare/Epic';
+    return 'สุ่มอุปกรณ์';
+  }
+  function ensureZoneQuestProps(def, zoneId) {
+    if (!def || !def.goals || !G.props || G.zoneId !== zoneId) return;
+    def.goals.forEach(function (g) {
+      if (g.kind === 'break') {
+        var avail = G.props.filter(function (pr) { return pr.breakable && !pr.opened && pr.kind === g.target; }).length;
+        if (avail < g.count) {
+          G.props.forEach(function (pr) {
+            if (pr.breakable && pr.kind === g.target) pr.opened = false;
+          });
+        }
+      } else if (g.kind === 'chest') {
+        var chests = G.props.filter(function (pr) { return !pr.breakable && !pr.opened && pr.kind === 'chest'; }).length;
+        if (chests < g.count) {
+          G.props.forEach(function (pr) {
+            if (!pr.breakable && pr.kind === 'chest') pr.opened = false;
+          });
+        }
+      }
+    });
+  }
+  function acceptZoneQuest(zoneId) {
+    var zq = zoneQuestState(zoneId);
+    var q = nextZoneQuest(zoneId);
+    if (!zq || !q || zq.active) return;
+    zq.active = { id: q.id, counts: q.goals.map(function () { return 0; }) };
+    ensureZoneQuestProps(q, zoneId);
+    toast('รับเควสต์พื้นที่!', q.title, 'quest');
+    A.play('quest');
+    H.persist();
+    updateTracker();
+  }
+  function turnInZoneQuest(zoneId) {
+    var s = G.save;
+    var zq = zoneQuestState(zoneId);
+    if (!zq || !zq.active) return;
+    var def = zoneQuestDef(zoneId, zq.active.id);
+    if (!def || !questDone(def, zq.active)) return;
+    var r = def.reward || {};
+    s.gold += r.gold || 0;
+    s.shards += r.shards || 0;
+    s.potions += r.potions || 0;
+    var extraMsg = '';
+    if (r.gearRoll) {
+      var gear = rollZoneQuestGear(r.gearRoll, zoneId);
+      if (H.addItem(gear)) {
+        var gr = D.RARITIES[gear.rarity] || D.RARITIES.common;
+        extraMsg = '  +' + gear.name + ' (' + gr.label + ')';
+      } else {
+        var fallbackG = D.sellValue(gear);
+        s.gold += fallbackG;
+        extraMsg = '  (กระเป๋าเต็ม +' + fallbackG + 'G)';
+      }
+    }
+    if (!def.repeatable) zq.idx = (zq.idx || 0) + 1;
+    zq.active = null;
+    toast('ส่งเควสต์พื้นที่สำเร็จ!', '+' + (r.exp || 0) + ' EXP  +' + (r.gold || 0) + 'G' + (r.shards ? '  +' + r.shards + ' Shard' : '') + (r.potions ? '  +' + r.potions + ' ยา' : '') + extraMsg, 'quest');
+    A.play('levelUp');
+    H.gainExp(r.exp || 0);
+    H.persist();
+    updateTracker();
+  }
+  function zoneQuestProgress(kind, target, zoneId) {
+    var zq = zoneQuestState(zoneId);
+    if (!zq || !zq.active) return;
+    var def = zoneQuestDef(zoneId, zq.active.id);
+    if (!def) return;
+    var wasDone = questDone(def, zq.active);
+    var changed = false;
+    def.goals.forEach(function (g, idx) {
+      if ((zq.active.counts[idx] || 0) >= g.count) return;
+      var hit = false;
+      if (kind === 'kill' && g.kind === 'kill') {
+        hit = g.target === target || (g.target === 'any' && (!g.zone || g.zone === zoneId));
+      } else if (kind === 'elite' && g.kind === 'elite') {
+        hit = true;
+      } else if (kind === 'break' && g.kind === 'break') {
+        hit = g.target === target;
+      } else if (kind === 'chest' && g.kind === 'chest') {
+        hit = true;
+      } else if (kind === 'shrine' && g.kind === 'shrine') {
+        hit = !g.target || g.target === 'any' || g.target === target;
+      }
+      if (hit) {
+        zq.active.counts[idx] = (zq.active.counts[idx] || 0) + 1;
+        changed = true;
+      }
+    });
+    if (changed) {
+      if (!wasDone && questDone(def, zq.active)) {
+        var npc = D.ZONE_NPCS && D.ZONE_NPCS[zoneId];
+        toast('เควสต์พื้นที่สำเร็จ!', 'กลับไปส่งที่ ' + (npc ? npc.name : 'NPC ประจำโซน'), 'quest');
+        A.play('quest');
+      }
+      H.persist();
+      updateTracker();
+    }
+  }
+
+  function questProgress(monId, zoneId, isBoss, isElite) {
     var s = G.save;
     function apply(def, prog) {
       if (!def || !prog) return;
@@ -111,13 +248,35 @@
     }
     apply(currentQuestDef(), s.quest);
     if (s.bounty) apply(s.bounty.def, s.bounty);
+    if (!isBoss) {
+      zoneQuestProgress('kill', monId, zoneId);
+      if (isElite) zoneQuestProgress('elite', 'any', zoneId);
+    }
     updateTracker();
   }
 
-  function goalLabel(g) {
-    if (g.kind === 'kill') return D.MONSTERS[g.target].name;
-    if (g.kind === 'boss') return D.BOSSES[g.target].name;
-    return 'มอนสเตอร์ใน ' + D.ZONES[g.target].name;
+  function goalLabel(g, zoneId) {
+    if (!g) return '';
+    if (g.kind === 'kill') {
+      if (g.target === 'any') {
+        var zn = D.ZONES[g.zone || zoneId];
+        return 'มอนสเตอร์ใน ' + (zn ? zn.name : 'พื้นที่');
+      }
+      return (D.MONSTERS[g.target] && D.MONSTERS[g.target].name) || g.target;
+    }
+    if (g.kind === 'boss') return (D.BOSSES[g.target] && D.BOSSES[g.target].name) || g.target;
+    if (g.kind === 'zoneKill') return 'มอนสเตอร์ใน ' + ((D.ZONES[g.target] && D.ZONES[g.target].name) || g.target);
+    if (g.kind === 'elite') return 'มอนสเตอร์ Elite';
+    if (g.kind === 'break') {
+      var bNames = { crate: 'ลังไม้ (Crate)', urn: 'โถโบราณ (Urn)', crystal: 'ผลึกเพลิง (Crystal)' };
+      return 'ทำลาย ' + (bNames[g.target] || g.target);
+    }
+    if (g.kind === 'chest') return 'เปิดหีบสมบัติ';
+    if (g.kind === 'shrine') {
+      var sNames = { spring: 'Spring Shrine', obelisk: 'Aether Obelisk', brazier: 'Ember Brazier' };
+      return 'เปิดใช้ ' + (sNames[g.target] || 'ศาลเจ้า');
+    }
+    return g.target || g.kind;
   }
 
   function updateTracker() {
@@ -125,26 +284,48 @@
     var s = G.save;
     var def = currentQuestDef();
     var prog = s.quest;
-    var html = '';
+    var mainHtml = '';
     if (def && prog) {
       var done = questDone(def, prog);
-      html += '<h3><span>' + esc(def.title) + '</span>' + (done ? '<small>ส่งได้!</small>' : '') + '</h3>';
+      mainHtml += '<span class="sh-tr-label">เควสต์หลัก</span>';
+      mainHtml += '<h3><span>' + esc(def.title) + '</span>' + (done ? '<small>ส่งได้!</small>' : '') + '</h3>';
       def.goals.forEach(function (g, i) {
         var c = Math.min(g.count, prog.counts[i] || 0);
-        html += '<p class="' + (c >= g.count ? 'is-done' : '') + '"><span>' + esc(goalLabel(g)) + '</span><span>' + c + '/' + g.count + '</span></p>';
+        mainHtml += '<p class="' + (c >= g.count ? 'is-done' : '') + '"><span>' + esc(goalLabel(g, def.zone)) + '</span><span>' + c + '/' + g.count + '</span></p>';
       });
-      if (done) html += '<div class="sh-tr-hint">คุยกับ Quest Keeper ในเมือง</div>';
+      if (done) mainHtml += '<div class="sh-tr-hint">คุยกับ Quest Keeper ในเมือง</div>';
     } else if (nextMainQuest()) {
-      html += '<h3><span>เควสต์หลักพร้อมรับ</span><small>!</small></h3><div class="sh-tr-hint">คุยกับ Quest Keeper (ขวาบนของลานเมือง)</div>';
+      mainHtml += '<span class="sh-tr-label">เควสต์หลัก</span>';
+      mainHtml += '<h3><span>เควสต์หลักพร้อมรับ</span><small>!</small></h3><div class="sh-tr-hint">คุยกับ Quest Keeper (ขวาบนของลานเมือง)</div>';
     } else if (!s.bounty) {
-      html += '<h3><span>พิชิตทุกเควสต์หลักแล้ว!</span></h3><div class="sh-tr-hint">รับค่าหัวกิลด์เพิ่มได้ที่ Quest Keeper</div>';
+      mainHtml += '<span class="sh-tr-label">เควสต์หลัก</span>';
+      mainHtml += '<h3><span>พิชิตทุกเควสต์หลักแล้ว!</span></h3><div class="sh-tr-hint">รับค่าหัวกิลด์เพิ่มได้ที่ Quest Keeper</div>';
     }
     if (s.bounty) {
       var bd = s.bounty.def;
       var bdone = questDone(bd, s.bounty);
-      html += '<h3' + (html ? ' style="margin-top:6px;padding-top:4px;border-top:1px dashed rgba(43,34,51,0.22)"' : '') + '><span>' + esc(bd.title) + '</span>' + (bdone ? '<small>ส่งได้!</small>' : '') + '</h3>';
-      html += '<p class="' + (bdone ? 'is-done' : '') + '"><span>' + esc(goalLabel(bd.goals[0])) + '</span><span>' + Math.min(bd.goals[0].count, s.bounty.counts[0]) + '/' + bd.goals[0].count + '</span></p>';
-      if (bdone && !(def && prog && questDone(def, prog))) html += '<div class="sh-tr-hint">คุยกับ Quest Keeper ในเมือง</div>';
+      mainHtml += '<h3' + (mainHtml ? ' style="margin-top:6px;padding-top:4px;border-top:1px dashed rgba(240,232,213,0.18)"' : '') + '><span>' + esc(bd.title) + '</span>' + (bdone ? '<small>ส่งได้!</small>' : '') + '</h3>';
+      mainHtml += '<p class="' + (bdone ? 'is-done' : '') + '"><span>' + esc(goalLabel(bd.goals[0], bd.zone)) + '</span><span>' + Math.min(bd.goals[0].count, s.bounty.counts[0]) + '/' + bd.goals[0].count + '</span></p>';
+      if (bdone && !(def && prog && questDone(def, prog))) mainHtml += '<div class="sh-tr-hint">คุยกับ Quest Keeper ในเมือง</div>';
+    }
+    var html = '<div class="sh-tr-sec sh-tr-sec--main">' + mainHtml + '</div>';
+
+    if (G.zoneId !== 'town' && D.ZONE_QUESTS && D.ZONE_QUESTS[G.zoneId]) {
+      var zq = zoneQuestState(G.zoneId);
+      var zDef = zq && zq.active ? zoneQuestDef(G.zoneId, zq.active.id) : null;
+      if (zDef && zq.active) {
+        var zDone = questDone(zDef, zq.active);
+        var zNpc = D.ZONE_NPCS && D.ZONE_NPCS[G.zoneId];
+        html += '<div class="sh-tr-sec sh-tr-sec--local">';
+        html += '<span class="sh-tr-label">เควสต์พื้นที่</span>';
+        html += '<h3><span>' + esc(zDef.title) + '</span>' + (zDone ? '<small class="sh-tr-badge--local">ส่งได้!</small>' : '') + '</h3>';
+        zDef.goals.forEach(function (g, i) {
+          var c = Math.min(g.count, zq.active.counts[i] || 0);
+          html += '<p class="' + (c >= g.count ? 'is-done' : '') + '"><span>' + esc(goalLabel(g, G.zoneId)) + '</span><span>' + c + '/' + g.count + '</span></p>';
+        });
+        if (zDone) html += '<div class="sh-tr-hint">คุยกับ ' + esc(zNpc ? zNpc.name : 'NPC') + '</div>';
+        html += '</div>';
+      }
     }
     el.tracker.innerHTML = html;
   }
@@ -226,6 +407,20 @@
         G.wanderers.push(H.makeWanderer(w, (15 + i * 4) * T, (12 + (i % 2) * 8) * T));
       });
     } else {
+      var zNpc = D.ZONE_NPCS && D.ZONE_NPCS[zoneId];
+      if (zNpc && G.map.spawn) {
+        G.npcs.push({
+          id: zNpc.id,
+          zoneNpc: zoneId,
+          name: zNpc.name,
+          role: zNpc.role,
+          sprite: zNpc.sprite,
+          x: G.map.spawn.x + zNpc.dx * T,
+          y: G.map.spawn.y + zNpc.dy * T,
+          r: 6,
+          face: zNpc.dx < 0 ? 1 : -1,
+        });
+      }
       for (var i = 0; i < z.count; i++) H.spawnZoneEnemy();
       // Guaranteed Elite guard(s) in Elite Treasure Cove
       var zIds = z.monsters.map(function (m) { return m[0]; }).sort(function (a, b) {
@@ -665,6 +860,73 @@
           (m.type === 'quest' ? '<button class="sh-btn sh-btn--sm sh-btn--primary" data-act="accept" data-val="bounty">รับค่าหัวกิลด์</button>' : '');
       }
       html += '</div>';
+      // Local zone quest log summary
+      var activeLocalList = [];
+      (D.ZONE_ORDER || []).forEach(function (zid) {
+        var zq0 = zoneQuestState(zid);
+        if (zq0 && zq0.active) {
+          var ldef0 = zoneQuestDef(zid, zq0.active.id);
+          if (ldef0) activeLocalList.push({ zoneId: zid, def: ldef0, prog: zq0.active });
+        }
+      });
+      if (activeLocalList.length) {
+        activeLocalList.forEach(function (entry) {
+          var ldone = questDone(entry.def, entry.prog);
+          var lnpc = D.ZONE_NPCS && D.ZONE_NPCS[entry.zoneId];
+          html += '<div class="sh-card sh-card--gap" style="border-left:3px solid #70d7f4">' +
+            '<h3><span style="color:#70d7f4">[' + esc((D.ZONES[entry.zoneId] && D.ZONES[entry.zoneId].name) || entry.zoneId) + '] ' + esc(entry.def.title) + '</span>' +
+            '<small>' + (ldone ? 'พร้อมส่ง!' : 'กำลังทำ') + '</small></h3>';
+          entry.def.goals.forEach(function (g, i) {
+            html += '<div class="sh-row"><span>' + esc(goalLabel(g, entry.zoneId)) + '</span><b>' + Math.min(g.count, entry.prog.counts[i] || 0) + ' / ' + g.count + '</b></div>';
+          });
+          if (ldone) html += '<p><small>กลับไปคุยกับ ' + esc(lnpc ? lnpc.name : 'NPC ประจำโซน') + ' เพื่อส่งเควสต์</small></p>';
+          html += '</div>';
+        });
+      }
+    } else if (m.type.indexOf('zn_') === 0) {
+      var zIdKey = m.type.slice(3);
+      var zNpcDef = D.ZONE_NPCS && D.ZONE_NPCS[zIdKey];
+      var zqData = D.ZONE_QUESTS && D.ZONE_QUESTS[zIdKey];
+      var zqSt = zoneQuestState(zIdKey);
+      if (zNpcDef && zqData && zqSt) {
+        el.modalTitle.textContent = zNpcDef.name + ' — ' + ((D.ZONES[zIdKey] && D.ZONES[zIdKey].name) || zIdKey);
+        html += npcHeader(zNpcDef.sprite.replace(/^npc:/, ''), pick(zNpcDef.lines));
+        var zCur = zqSt.active ? zoneQuestDef(zIdKey, zqSt.active.id) : null;
+        var zNext = !zCur ? nextZoneQuest(zIdKey) : null;
+        var zShow = zCur || zNext;
+        if (zShow) {
+          var stepLabel = zShow.repeatable ? 'ลาดตระเวน (ทำซ้ำได้)' : 'บทที่ ' + (Math.min(zqData.chain.length, (zqSt.idx || 0) + 1)) + '/' + zqData.chain.length;
+          var zDoneNow = zCur ? questDone(zCur, zqSt.active) : false;
+          var zr = zShow.reward || {};
+          html += '<div class="sh-card" style="border-left:3px solid #70d7f4">' +
+            '<h3><span style="color:#70d7f4">' + esc(zShow.title) + '</span><small>' + stepLabel + (zDoneNow ? ' • พร้อมส่ง!' : '') + '</small></h3>' +
+            '<p>' + esc(zShow.desc) + '</p>';
+          if (zCur) {
+            zCur.goals.forEach(function (g, i) {
+              html += '<div class="sh-row"><span>' + esc(goalLabel(g, zIdKey)) + '</span><b>' + Math.min(g.count, zqSt.active.counts[i] || 0) + ' / ' + g.count + '</b></div>';
+            });
+          } else {
+            zShow.goals.forEach(function (g) {
+              html += '<div class="sh-row"><span>' + esc(goalLabel(g, zIdKey)) + '</span><b>0 / ' + g.count + '</b></div>';
+            });
+          }
+          html += '<div class="sh-quest-reward">' +
+            (zr.exp ? '<span class="sh-pill">+' + zr.exp + ' EXP</span>' : '') +
+            (zr.gold ? '<span class="sh-pill">+' + zr.gold + 'G</span>' : '') +
+            (zr.shards ? '<span class="sh-pill sh-pill--alt">+' + zr.shards + ' Shards</span>' : '') +
+            (zr.potions ? '<span class="sh-pill">+' + zr.potions + ' ยา</span>' : '') +
+            (zr.gearRoll ? '<span class="sh-pill sh-pill--buff">' + esc(gearRollLabel(zr.gearRoll)) + '</span>' : '') +
+            '</div>';
+          if (zCur && zDoneNow) {
+            html += '<button class="sh-btn sh-btn--good" data-act="turninZone" data-val="' + zIdKey + '">ส่งเควสต์และรับรางวัล</button>';
+          } else if (!zCur) {
+            html += '<button class="sh-btn sh-btn--primary" data-act="acceptZone" data-val="' + zIdKey + '">รับเควสต์</button>';
+          } else {
+            html += '<p><small>ทำเป้าหมายให้ครบแล้วกลับมาส่งกับ ' + esc(zNpcDef.name) + '</small></p>';
+          }
+          html += '</div>';
+        }
+      }
     } else if (m.type === 'smith') {
       el.modalTitle.textContent = 'Blacksmith Orin — ตีบวกอาวุธ';
       html += npcHeader('smith', m.msg || pick(D.NPC_LINES.smith));
@@ -896,6 +1158,14 @@
     }
     if (act === 'turnin') {
       turnInQuest(val === 'bounty');
+      return renderModal();
+    }
+    if (act === 'acceptZone') {
+      acceptZoneQuest(val);
+      return renderModal();
+    }
+    if (act === 'turninZone') {
+      turnInZoneQuest(val);
       return renderModal();
     }
     if (act === 'forge') {
@@ -1537,12 +1807,22 @@
       if (G.floaters[i].t > 0.75) G.floaters.splice(i, 1);
     }
 
-    // ambient particles
+    // ambient particles (biome-specific)
     G.ambientT -= dt;
     if (G.ambientT <= 0) {
-      G.ambientT = 0.25;
-      var col = G.zoneId === 'spire' ? '#FF9A3D' : G.zoneId === 'ruins' ? '#9ED8F5' : '#FFF6A8';
-      G.particles.push({ x: G.cam.x + Math.random() * view.vw, y: G.cam.y + Math.random() * view.vh, vx: rand(-6, 6), vy: G.zoneId === 'spire' ? -18 : rand(-6, 6), life: 2.2, max: 2.2, color: col, size: 1.5, grav: 0 });
+      if (G.zoneId === 'spire') {
+        G.ambientT = 0.14;
+        var emCol = pick(['#FF6B2C', '#FFAD33', '#FFF099']);
+        G.particles.push({ x: G.cam.x + Math.random() * view.vw, y: G.cam.y + Math.random() * view.vh, vx: rand(-10, 10), vy: rand(-30, -14), life: rand(1.3, 2.2), max: 2.2, color: emCol, size: Math.random() < 0.4 ? 2 : 1.2, grav: -6 });
+      } else if (G.zoneId === 'ruins') {
+        G.ambientT = 0.2;
+        var ruCol = pick(['#7FE3F0', '#C77DFF', '#E8FEFF']);
+        G.particles.push({ x: G.cam.x + Math.random() * view.vw, y: G.cam.y + Math.random() * view.vh, vx: rand(-8, 8), vy: rand(-8, 4), life: rand(2.0, 3.0), max: 3.0, color: ruCol, size: Math.random() < 0.45 ? 1.8 : 1.2, grav: 0 });
+      } else {
+        G.ambientT = 0.26;
+        var mdCol = G.zoneId === 'town' ? pick(['#FFF6A8', '#FFE899']) : pick(['#FFF6A8', '#B8FF9E']);
+        G.particles.push({ x: G.cam.x + Math.random() * view.vw, y: G.cam.y + Math.random() * view.vh, vx: rand(-6, 6), vy: rand(-6, 5), life: 2.2, max: 2.2, color: mdCol, size: 1.5, grav: 0 });
+      }
     }
 
     // ambient world chat
@@ -1581,6 +1861,145 @@
   }
 
   // ---------- renderer ----------
+  var WEAPON_RAR_PAL = {
+    common:    { mid: '#C4CDD6', hi: '#F2F6FA', dk: '#6B7480' },
+    uncommon:  { mid: '#52CC69', hi: '#C6FFD0', dk: '#246B33' },
+    rare:      { mid: '#4C9BFF', hi: '#CCE6FF', dk: '#1E4D99' },
+    epic:      { mid: '#C77DFF', hi: '#F3DCFF', dk: '#6D2C9E' },
+    legendary: { mid: '#FFAD33', hi: '#FFF2A6', dk: '#A65D08' },
+  };
+  function drawHeldWeapon(ctx, o, eqWep, classId, wAng) {
+    var rarId = (eqWep && eqWep.rarity) || 'common';
+    var pal = WEAPON_RAR_PAL[rarId] || WEAPON_RAR_PAL.common;
+    var forgeLv = (eqWep && eqWep.forge) || 0;
+    var swinging = o.swingT > 0;
+    var swingDur = Math.max(0.05, o.swingMax || 0.2);
+    var prog = swinging ? clamp(1 - o.swingT / swingDur, 0, 1) : 0;
+    var hop = o.hop || 0;
+    var hx = o.x + Math.cos(wAng) * 5.2;
+    var hy = o.y - 6.2 - hop + Math.sin(wAng) * 3.8;
+
+    ctx.save();
+    ctx.translate(Math.round(hx), Math.round(hy));
+    var drawAng = wAng;
+    var recoil = 0;
+    if (classId === 'knight') {
+      if (swinging) {
+        var dir = o.combo % 2 === 0 ? 1 : -1;
+        drawAng = (o.swingAng != null ? o.swingAng : wAng) + dir * (-1.15 + prog * 2.3);
+        recoil = Math.sin(prog * Math.PI) * 2.5;
+      } else {
+        drawAng = wAng + (o.face >= 0 ? -0.35 : 0.35);
+      }
+    } else if (classId === 'mage') {
+      if (swinging) recoil = Math.sin(prog * Math.PI) * 3.2;
+      else drawAng = wAng + (o.face >= 0 ? -0.25 : 0.25);
+    } else {
+      if (swinging) recoil = -Math.sin(prog * Math.PI) * 2.8;
+    }
+    ctx.rotate(drawAng);
+    if (recoil) ctx.translate(recoil, 0);
+
+    // Subtle golden aura when weapon enhance >= +5
+    if (forgeLv >= 5) {
+      var gp = 0.22 + 0.16 * Math.sin(G.time * 6.5);
+      ctx.fillStyle = 'rgba(255,214,82,' + gp.toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.arc(classId === 'ranger' ? 3 : 8, 0, classId === 'ranger' ? 5.5 : 6.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (classId === 'knight') {
+      // Pommel + grip + gold crossguard + tapered rarity-tinted blade
+      ctx.fillStyle = '#2B2233';
+      ctx.fillRect(-3, -1, 4, 2);
+      ctx.fillRect(0, -3, 3, 6);
+      ctx.fillRect(2, -2, 11, 4);
+      ctx.fillRect(13, -1, 2, 2);
+      ctx.fillStyle = '#F5C542';
+      ctx.fillRect(-2, -1, 1, 2);
+      ctx.fillRect(1, -2, 1, 4);
+      ctx.fillStyle = '#5C3B22';
+      ctx.fillRect(-1, -0.5, 2, 1);
+      ctx.fillStyle = pal.dk;
+      ctx.fillRect(3, 0, 9, 1);
+      ctx.fillStyle = pal.mid;
+      ctx.fillRect(3, -1, 10, 1);
+      ctx.fillStyle = pal.hi;
+      ctx.fillRect(3, -1, 9, 0.7);
+      ctx.fillRect(13, -0.5, 1, 1);
+      if (forgeLv >= 5) {
+        var gx = 3 + ((G.time * 16) % 10);
+        ctx.fillStyle = '#FFF9C4';
+        ctx.fillRect(Math.round(gx), -1, 2, 2);
+      }
+    } else if (classId === 'mage') {
+      // Wooden/obsidian shaft + gold prongs + glowing rarity-tinted crystal orb
+      ctx.fillStyle = '#2B2233';
+      ctx.fillRect(-4, -1.5, 13, 3);
+      ctx.fillStyle = '#6E472B';
+      ctx.fillRect(-3, -0.5, 11, 1);
+      ctx.fillStyle = '#F5C542';
+      ctx.fillRect(7, -2, 2, 1);
+      ctx.fillRect(7, 1, 2, 1);
+      ctx.fillRect(8, -2, 1, 4);
+      // Crystal orb
+      var orbR = 2.2 + Math.sin(G.time * 7) * 0.35;
+      ctx.fillStyle = '#2B2233';
+      ctx.beginPath();
+      ctx.arc(10.5, 0, orbR + 0.9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = pal.mid;
+      ctx.beginPath();
+      ctx.arc(10.5, 0, orbR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = pal.hi;
+      ctx.fillRect(9.5, -1.2, 1.4, 1.4);
+      if (forgeLv >= 5) {
+        ctx.fillStyle = '#FFF9C4';
+        ctx.fillRect(10, -2, 1, 1);
+        ctx.fillRect(12, 1, 1, 1);
+      }
+    } else {
+      // Recurve bow + taut string + rarity-tipped arrow when ready
+      ctx.fillStyle = '#2B2233';
+      ctx.fillRect(0, -6, 3, 12);
+      ctx.fillStyle = '#7A4A2A';
+      ctx.fillRect(1, -4, 1, 8);
+      ctx.fillStyle = pal.mid;
+      ctx.fillRect(1, -5, 2, 2);
+      ctx.fillRect(1, 3, 2, 2);
+      ctx.fillStyle = pal.hi;
+      ctx.fillRect(2, -5, 1, 1);
+      ctx.fillRect(2, 4, 1, 1);
+      // Curved limbs back
+      ctx.fillStyle = '#2B2233';
+      ctx.fillRect(-1, -6, 2, 2);
+      ctx.fillRect(-1, 4, 2, 2);
+      // Bowstring
+      ctx.strokeStyle = '#EDE6D6';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(0, -5);
+      ctx.lineTo(swinging ? -2 : -0.5, 0);
+      ctx.lineTo(0, 5);
+      ctx.stroke();
+      // Nocked arrow when ready
+      if (!swinging) {
+        ctx.fillStyle = '#D9B45A';
+        ctx.fillRect(-1, -0.5, 6, 1);
+        ctx.fillStyle = pal.hi;
+        ctx.fillRect(5, -1, 2, 2);
+      }
+      if (forgeLv >= 5) {
+        var by = -4 + ((G.time * 14) % 8);
+        ctx.fillStyle = '#FFF9C4';
+        ctx.fillRect(1, Math.round(by), 1.5, 1.5);
+      }
+    }
+    ctx.restore();
+  }
+
   function render() {
     ctx.fillStyle = '#1c2a3a';
     ctx.fillRect(0, 0, view.w, view.h);
@@ -1616,8 +2035,59 @@
           ctx.fillRect(wx * T, wy * T + T - 4, T, 4);
           ctx.fillStyle = 'rgba(0,0,0,0.28)';
           ctx.fillRect(wx * T, (wy + 1) * T, T, 3);
+        } else if (tid === 2) {
+          var above = wy > 0 ? G.map.tiles[(wy - 1) * G.map.w + wx] : 2;
+          var leftT = wx > 0 ? G.map.tiles[wy * G.map.w + wx - 1] : 2;
+          var rightT = wx < G.map.w - 1 ? G.map.tiles[wy * G.map.w + wx + 1] : 2;
+          if (G.zoneId === 'spire') {
+            var lavaP = 0.25 + 0.22 * Math.sin(G.time * 4.5 + wx * 0.7 + wy * 0.5);
+            ctx.fillStyle = 'rgba(255,140,48,' + lavaP.toFixed(2) + ')';
+            if (above !== 2) ctx.fillRect(wx * T, wy * T + 2, T, 2);
+            if (below !== 2) ctx.fillRect(wx * T, wy * T + T - 4, T, 2);
+            if (leftT !== 2) ctx.fillRect(wx * T + 2, wy * T, 2, T);
+            if (rightT !== 2) ctx.fillRect(wx * T + T - 4, wy * T, 2, T);
+          } else if (G.zoneId === 'meadow' || G.zoneId === 'town') {
+            var foamShift = Math.round(Math.sin(G.time * 3 + wx * 0.9 + wy) * 1.5);
+            ctx.fillStyle = 'rgba(232,251,255,0.55)';
+            if (above !== 2) ctx.fillRect(wx * T + 3 + foamShift, wy * T + 3, 4, 1);
+            if (below !== 2) ctx.fillRect(wx * T + 6 - foamShift, wy * T + T - 3, 4, 1);
+          }
         }
       }
+    }
+    // Animated Town building entrance lantern glows & drifting chimney smoke wisps
+    if (G.zoneId === 'town' && G.map.buildings) {
+      G.map.buildings.forEach(function (b) {
+        var bx0 = b.x * T;
+        var by0 = b.y * T;
+        var bw0 = b.w * T;
+        var bh0 = b.h * T;
+        var dcx0 = bx0 + Math.floor(bw0 / 2);
+        var dy0 = by0 + bh0 - 21;
+        var lf = 0.78 + 0.22 * Math.sin(G.time * 9 + bx0);
+        // Entrance lantern warm halos
+        ctx.fillStyle = 'rgba(255,196,80,' + (0.19 * lf).toFixed(2) + ')';
+        ctx.beginPath();
+        ctx.arc(dcx0 - 11, dy0 + 8, 7 * lf, 0, Math.PI * 2);
+        ctx.arc(dcx0 + 11, dy0 + 8, 7 * lf, 0, Math.PI * 2);
+        ctx.fill();
+        // Chimney drifting smoke wisps
+        if (b.chimney) {
+          var sx0 = bx0 + b.chimney.ox;
+          var sy0 = by0 + b.chimney.oy - 2;
+          for (var wi = 0; wi < 4; wi++) {
+            var wt = (G.time * 0.45 + wi * 0.25 + bx0 * 0.01) % 1;
+            var wx0 = sx0 + Math.sin(G.time * 1.4 + wi * 1.7 + bx0) * (1.8 + wt * 3) + wt * 6;
+            var wy0 = sy0 - wt * 18;
+            var wAlpha = (1 - wt) * 0.42;
+            var wRad = 2 + wt * 3.5;
+            ctx.fillStyle = 'rgba(235,232,226,' + wAlpha.toFixed(2) + ')';
+            ctx.beginPath();
+            ctx.arc(wx0, wy0, wRad, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      });
     }
     // Drop shadows beneath solid decor (trees, pillars, rocks, crystals)
     ctx.fillStyle = 'rgba(0,0,0,0.22)';
@@ -2454,11 +2924,28 @@
           }
         }
       } else if (item.kind === 'player') {
-        var spr = S.get('hero:' + G.save.classId, o.moving && Math.floor(o.walkT) % 2, o.face < 0, o.flash > 0);
+        var pCls = G.save.classId;
+        var spr = S.get('hero:' + pCls, o.moving && Math.floor(o.walkT) % 2, o.face < 0, o.flash > 0);
+        var hopP = o.hop || 0;
+        var eqWep = G.save.equipment && G.save.equipment.weapon;
+        var wAng = o.swingT > 0
+          ? (o.swingAng != null ? o.swingAng : o.aim)
+          : (G.input.mouse.active && !G.touch) || G.zoneId !== 'town'
+            ? (o.aim != null ? o.aim : (o.face >= 0 ? 0 : Math.PI))
+            : (o.face >= 0 ? 0.1 : Math.PI - 0.1);
+        var wepBehind = Math.sin(wAng) < -0.55;
+
+        // Softer two-layer grounded shadow ellipse (scales subtly with jump hop)
+        var shScale = clamp(1 - hopP / 42, 0.6, 1);
+        ctx.fillStyle = 'rgba(0,0,0,0.16)';
+        ctx.beginPath();
+        ctx.ellipse(o.x, o.y + 1.5, 7.6 * shScale, 3.2 * shScale, 0, 0, Math.PI * 2);
+        ctx.fill();
         ctx.fillStyle = 'rgba(0,0,0,0.28)';
         ctx.beginPath();
-        ctx.ellipse(o.x, o.y + 1, 6, 2.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(o.x, o.y + 1, 5.4 * shScale, 2.2 * shScale, 0, 0, Math.PI * 2);
         ctx.fill();
+
         if (o.aegis > 0) {
           ctx.save();
           var ap = 0.72 + 0.28 * Math.sin(G.time * 10);
@@ -2481,9 +2968,43 @@
           }
           ctx.restore();
         }
+
         ctx.save();
         if (o.iframes > 0 && Math.floor(G.time * 24) % 2) ctx.globalAlpha = 0.5;
-        ctx.drawImage(spr, Math.round(o.x - 8), Math.round(o.y - 15 - (o.hop || 0)));
+        if (wepBehind && eqWep) drawHeldWeapon(ctx, o, eqWep, pCls, wAng);
+
+        // Flowing cape / scarf tail flutter while moving or dashing
+        if (o.moving || o.dashT > 0) {
+          var tailCol = pCls === 'knight' ? '#E84830' : pCls === 'mage' ? '#7FE3F0' : '#F29F3D';
+          var tailDk = pCls === 'knight' ? '#962218' : pCls === 'mage' ? '#2D62B5' : '#B5621B';
+          var back = o.face >= 0 ? -1 : 1;
+          var flutter = Math.sin(G.time * 18) * 1.4;
+          var tailX = Math.round(o.x + back * (o.dashT > 0 ? 7.5 : 5.5));
+          var tailY = Math.round(o.y - 7.5 - hopP + flutter);
+          ctx.fillStyle = tailDk;
+          ctx.fillRect(tailX - 1, tailY, 3, 2);
+          ctx.fillStyle = tailCol;
+          ctx.fillRect(tailX + back * 2 - 1, tailY + (flutter > 0 ? 1 : -1), 2, 2);
+        }
+
+        // Subtle idle breathing bob/squash-stretch anchored at feet, or crisp walk bounce
+        var scaleX = 1;
+        var scaleY = 1;
+        var drawY = o.y - hopP;
+        if (!o.moving && hopP <= 0) {
+          var breath = Math.sin(G.time * 3.4);
+          scaleX = 1 - breath * 0.028;
+          scaleY = 1 + breath * 0.036;
+        } else if (o.moving) {
+          drawY -= Math.abs(Math.sin(o.walkT * Math.PI * 0.5)) * 1.1;
+        }
+        ctx.save();
+        ctx.translate(Math.round(o.x), Math.round(drawY + 1));
+        ctx.scale(scaleX, scaleY);
+        ctx.drawImage(spr, -8, -16);
+        ctx.restore();
+
+        if (!wepBehind && eqWep) drawHeldWeapon(ctx, o, eqWep, pCls, wAng);
         ctx.restore();
       } else if (item.kind === 'npc' || item.kind === 'wand' || item.kind === 'comp') {
         var fr = o.moving && Math.floor(o.walkT || 0) % 2;
@@ -2493,20 +3014,42 @@
         ctx.ellipse(o.x, o.y + 1, 5.5, 2.2, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.drawImage(sp2, Math.round(o.x - 8), Math.round(o.y - 15));
-        // quest marker
-        if (item.kind === 'npc' && o.id === 'quest' && G.save) {
-          var cur = currentQuestDef();
-          var ready = (cur && questDone(cur, G.save.quest)) || (G.save.bounty && questDone(G.save.bounty.def, G.save.bounty));
-          var avail = !cur && (nextMainQuest() || !G.save.bounty);
-          if (ready || avail) {
+        // Quest markers (! gold = available, ? green = ready to turn in)
+        if (item.kind === 'npc' && G.save) {
+          var mReady = false;
+          var mAvail = false;
+          if (o.id === 'quest') {
+            var cur = currentQuestDef();
+            mReady = (cur && questDone(cur, G.save.quest)) || (G.save.bounty && questDone(G.save.bounty.def, G.save.bounty));
+            mAvail = !cur && (nextMainQuest() || !G.save.bounty);
+          } else if (o.zoneNpc) {
+            var zqM = zoneQuestState(o.zoneNpc);
+            if (zqM && zqM.active) {
+              var zDefM = zoneQuestDef(o.zoneNpc, zqM.active.id);
+              mReady = !!(zDefM && questDone(zDefM, zqM.active));
+            } else if (nextZoneQuest(o.zoneNpc)) {
+              mAvail = true;
+            }
+          }
+          if (mReady || mAvail) {
             var qy = Math.round(o.y - 23 + Math.sin(G.time * 5) * 2);
+            var mx = Math.round(o.x);
             ctx.fillStyle = '#2B2233';
-            ctx.fillRect(Math.round(o.x - 4), qy - 4, 8, 9);
-            ctx.fillStyle = ready ? '#7CFF8A' : '#FFD23F';
-            ctx.fillRect(Math.round(o.x - 3), qy - 3, 6, 7);
+            ctx.fillRect(mx - 4, qy - 4, 8, 9);
+            ctx.fillStyle = mReady ? '#7CFF8A' : '#FFD23F';
+            ctx.fillRect(mx - 3, qy - 3, 6, 7);
             ctx.fillStyle = '#2B2233';
-            ctx.fillRect(Math.round(o.x - 1), qy - 2, 2, 3);
-            ctx.fillRect(Math.round(o.x - 1), qy + 2, 2, 1);
+            if (mReady) {
+              // Crisp '?' pixel glyph
+              ctx.fillRect(mx - 2, qy - 2, 4, 1);
+              ctx.fillRect(mx + 1, qy - 1, 1, 1);
+              ctx.fillRect(mx - 1, qy, 2, 1);
+              ctx.fillRect(mx - 1, qy + 2, 2, 1);
+            } else {
+              // Crisp '!' pixel glyph
+              ctx.fillRect(mx - 1, qy - 2, 2, 3);
+              ctx.fillRect(mx - 1, qy + 2, 2, 1);
+            }
           }
         }
       } else {
@@ -2944,6 +3487,15 @@
             ctx.arc(mmx + sh.x * sxm, mmy + sh.y * sym, dot * 0.7, 0, Math.PI * 2);
             ctx.fill();
           });
+          // Zone Quest NPC dot (cyan ring + gold core)
+          (G.npcs || []).forEach(function (npc) {
+            ctx.fillStyle = '#70D7F4';
+            ctx.beginPath();
+            ctx.arc(mmx + npc.x * sxm, mmy + npc.y * sym, dot * 0.85, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#FFD23F';
+            ctx.fillRect(mmx + npc.x * sxm - dot * 0.35, mmy + npc.y * sym - dot * 0.35, dot * 0.7, dot * 0.7);
+          });
           // Boss altar icon (red)
           if (G.map.altar) {
             ctx.fillStyle = '#FF4A4A';
@@ -2987,7 +3539,7 @@
 
   // ---------- SDK hooks ----------
   Object.assign(H, {
-    toast: toast, chat: chat, onDeath: onDeath, onBossDefeated: onBossDefeated, questProgress: questProgress,
+    toast: toast, chat: chat, onDeath: onDeath, onBossDefeated: onBossDefeated, questProgress: questProgress, zoneQuestProgress: zoneQuestProgress,
   });
 
   if (SDK) {

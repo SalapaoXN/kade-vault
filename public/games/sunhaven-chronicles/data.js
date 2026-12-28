@@ -295,6 +295,178 @@
     };
   }
 
+  // Zone-specific Quest NPCs & local quest chains (v2.3)
+  var ZONE_NPCS = {
+    meadow: {
+      id: 'zn_meadow',
+      zone: 'meadow',
+      name: 'Ranger Lyra',
+      role: 'เควสต์ประจำพื้นที่',
+      sprite: 'npc:lyra_ranger',
+      dx: -3,
+      dy: 0,
+      lines: [
+        'เจ้าสไลม์กับหมูป่ากำลังรุกล้ำแนวแม่น้ำ ช่วยลาดตระเวนแถวนี้หน่อยสิ!',
+        'ด้านตะวันออกมีเวิ้งป่า Timber Grove ระวังมอนสเตอร์ระดับ Elite ด้วยนะ',
+      ],
+    },
+    ruins: {
+      id: 'zn_ruins',
+      zone: 'ruins',
+      name: 'Scholar Orin',
+      role: 'เควสต์ประจำพื้นที่',
+      sprite: 'npc:orin_scholar',
+      dx: 0,
+      dy: -3,
+      lines: [
+        'ซากปรักแห่งนี้เต็มไปด้วยพลังอีเธอร์โบราณ ช่วยข้าเก็บข้อมูลและเคลียร์ทางด้วย',
+        'ทางเหนือมี Aether Obelisk และทางใต้มีห้องลับ Sunken Vault ที่เฝ้าโดยโกเลม',
+      ],
+    },
+    spire: {
+      id: 'zn_spire',
+      zone: 'spire',
+      name: 'Vanguard Kael',
+      role: 'เควสต์ประจำพื้นที่',
+      sprite: 'npc:kael_vanguard',
+      dx: 3,
+      dy: 0,
+      lines: [
+        'ยืนหยัดแนวหน้าไว้! ความร้อนและฝูงปีศาจเพลิงที่นี่ไม่ปรานีใคร',
+        'อย่าลืมระวังช่องแมกมาปะทุตามทาง และลองบุกเกาะบะซอลต์ทางตะวันออกเฉียงใต้ดู',
+      ],
+    },
+  };
+
+  var ZONE_QUESTS = {
+    meadow: {
+      chain: [
+        {
+          id: 'mq1',
+          title: 'เคลียร์แนวริมแม่น้ำ',
+          desc: 'กำจัด Moss Slime และ Sprout Shaman ที่ป่วนฝั่งแม่น้ำ',
+          goals: [
+            { kind: 'kill', target: 'slime', count: 5 },
+            { kind: 'kill', target: 'shaman', count: 3 },
+          ],
+          reward: { exp: 140, gold: 120, potions: 2 },
+        },
+        {
+          id: 'mq2',
+          title: 'ทลายลังเสบียงและหมูป่า',
+          desc: 'ทุบลังเสบียงไม้และลดจำนวน Thorn Boar ในทุ่งหญ้า',
+          goals: [
+            { kind: 'break', target: 'crate', count: 4 },
+            { kind: 'kill', target: 'boar', count: 4 },
+          ],
+          reward: { exp: 280, gold: 220, gearRoll: 'uncommon_rare' },
+        },
+        {
+          id: 'mq3',
+          title: 'ภัยคุกคามแห่ง Timber Grove',
+          desc: 'ปราบมอนสเตอร์ Elite 1 ตัว และเปิดหีบสมบัติ 1 ใบ',
+          goals: [
+            { kind: 'elite', target: 'any', count: 1 },
+            { kind: 'chest', target: 'chest', count: 1 },
+          ],
+          reward: { exp: 520, gold: 380, shards: 2, gearRoll: 'rare_plus' },
+        },
+      ],
+      repeatable: {
+        id: 'mq_rep',
+        title: 'ลาดตระเวนทุ่งหญ้า',
+        desc: 'กำจัดมอนสเตอร์ใดก็ได้ใน Verdant Meadow (ทำซ้ำได้)',
+        repeatable: true,
+        goals: [{ kind: 'kill', target: 'any', zone: 'meadow', count: 10 }],
+        reward: { exp: 260, gold: 180, potions: 1 },
+      },
+    },
+    ruins: {
+      chain: [
+        {
+          id: 'rq1',
+          title: 'กวาดล้างโถงมืด',
+          desc: 'กำจัด Dusk Bat และ Aether Wisp ที่สิงอยู่ในซากปรัก',
+          goals: [
+            { kind: 'kill', target: 'bat', count: 5 },
+            { kind: 'kill', target: 'wisp', count: 4 },
+          ],
+          reward: { exp: 1400, gold: 520, shards: 2 },
+        },
+        {
+          id: 'rq2',
+          title: 'โถโบราณและแท่นรูน',
+          desc: 'ทำลายโถโบราณและปลุกพลัง Aether Obelisk ทางปีกเหนือ',
+          goals: [
+            { kind: 'break', target: 'urn', count: 4 },
+            { kind: 'shrine', target: 'obelisk', count: 1 },
+          ],
+          reward: { exp: 2000, gold: 760, shards: 3 },
+        },
+        {
+          id: 'rq3',
+          title: 'ทลายผู้เฝ้าห้องลับ',
+          desc: 'โค่น Rune Golem และมอนสเตอร์ Elite ในซากปรักแสงจันทร์',
+          goals: [
+            { kind: 'kill', target: 'golem', count: 3 },
+            { kind: 'elite', target: 'any', count: 1 },
+          ],
+          reward: { exp: 3200, gold: 1150, shards: 4, gearRoll: 'rare_plus' },
+        },
+      ],
+      repeatable: {
+        id: 'rq_rep',
+        title: 'ฟื้นฟูรูนแสงจันทร์',
+        desc: 'กำจัดมอนสเตอร์ใดก็ได้ใน Moonlit Ruins (ทำซ้ำได้)',
+        repeatable: true,
+        goals: [{ kind: 'kill', target: 'any', zone: 'ruins', count: 10 }],
+        reward: { exp: 1800, gold: 680, shards: 2 },
+      },
+    },
+    spire: {
+      chain: [
+        {
+          id: 'sq1',
+          title: 'ตรึงแนวรบภูเขาไฟ',
+          desc: 'สกัดกั้น Cinder Imp และ Ember Hound ที่ลาดตีนหอคอย',
+          goals: [
+            { kind: 'kill', target: 'imp', count: 5 },
+            { kind: 'kill', target: 'hound', count: 4 },
+          ],
+          reward: { exp: 5800, gold: 1600, shards: 4 },
+        },
+        {
+          id: 'sq2',
+          title: 'ผลึกเพลิงและแกะออบซิเดียน',
+          desc: 'ทำลายผลึกเพลิงและปราบ Obsidian Ram บนทางลาดชัน',
+          goals: [
+            { kind: 'break', target: 'crystal', count: 4 },
+            { kind: 'kill', target: 'obsidian', count: 3 },
+          ],
+          reward: { exp: 7800, gold: 2200, shards: 5 },
+        },
+        {
+          id: 'sq3',
+          title: 'บุกเกาะบะซอลต์',
+          desc: 'ปราบมอนสเตอร์ Elite 1 ตัว และเปิดหีบสมบัติบนเกาะลาวา',
+          goals: [
+            { kind: 'elite', target: 'any', count: 1 },
+            { kind: 'chest', target: 'chest', count: 1 },
+          ],
+          reward: { exp: 11500, gold: 3200, shards: 6, gearRoll: 'epic_rare' },
+        },
+      ],
+      repeatable: {
+        id: 'sq_rep',
+        title: 'กวาดล้างหอคอยเพลิง',
+        desc: 'กำจัดมอนสเตอร์ใดก็ได้ใน Ember Spire (ทำซ้ำได้)',
+        repeatable: true,
+        goals: [{ kind: 'kill', target: 'any', zone: 'spire', count: 10 }],
+        reward: { exp: 7200, gold: 2000, shards: 4 },
+      },
+    },
+  };
+
   var ACHIEVEMENTS = [
     { id: 'first_quest', title: 'FIRST CONTRACT', description: 'ส่งเควสต์แรกให้ Quest Keeper สำเร็จ' },
     { id: 'level_5', title: 'RISING HERO', description: 'อัปเลเวลตัวละครถึง Lv.5' },
@@ -530,6 +702,11 @@
       questIndex: 0,
       quest: null,
       bounty: null,
+      zoneQuests: {
+        meadow: { idx: 0, active: null },
+        ruins: { idx: 0, active: null },
+        spire: { idx: 0, active: null },
+      },
       bossKills: {},
       unlockedZones: ['meadow'],
       companion: null,
@@ -607,6 +784,8 @@
     ZONES: ZONES,
     ZONE_ORDER: ZONE_ORDER,
     QUESTS: QUESTS,
+    ZONE_NPCS: ZONE_NPCS,
+    ZONE_QUESTS: ZONE_QUESTS,
     bountyFor: bountyFor,
     ACHIEVEMENTS: ACHIEVEMENTS,
     NPC_LINES: NPC_LINES,
