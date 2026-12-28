@@ -232,21 +232,31 @@
     switch (id) {
       case 'whirlwind':
         for (i = 0; i < 3; i++)
-          schedule(i * 0.18, function () {
-            list = enemiesInRadius(p.x, p.y - 6, 38);
-            list.forEach(function (e) {
-              damageEnemy(e, pow, { kb: 8 });
+          (function (idx) {
+            schedule(idx * 0.18, function () {
+              list = enemiesInRadius(p.x, p.y - 6, 40);
+              list.forEach(function (e) {
+                damageEnemy(e, pow, { kb: 8 });
+              });
+              var baseAng = idx * 2.1 + p.aim;
+              effect({ type: 'slash', x: p.x, y: p.y - 6, r: 38, ang: baseAng, arc: 4.4, life: 0.24, color: '#E6482E', heavy: true, follow: true });
+              effect({ type: 'slash', x: p.x, y: p.y - 6, r: 32, ang: baseAng + 0.5, arc: 3.8, life: 0.2, color: '#FFD23F', heavy: true, follow: true });
+              effect({ type: 'ring', x: p.x, y: p.y - 6, r: 40, life: 0.24, color: '#FFF3B0', follow: true });
+              particles(p.x, p.y - 6, '#FFD23F', 8, 95, 0.28, 2);
+              particles(p.x, p.y - 6, '#FF6B42', 6, 80, 0.24, 2);
+              G.shake = Math.max(G.shake, 1.5);
+              A.play('swing');
             });
-            effect({ type: 'ring', x: p.x, y: p.y - 6, r: 38, life: 0.22, color: '#FFE9A8', follow: true });
-            A.play('swing');
-          });
+          })(i);
         break;
       case 'aegis':
         p.aegis = 4;
         var heal = Math.round(G.d.maxHp * 0.12);
         p.hp = Math.min(G.d.maxHp, p.hp + heal);
         floater(p.x, p.y - 22, '+' + heal, '#7CFF8A');
-        effect({ type: 'ring', x: p.x, y: p.y - 6, r: 24, life: 0.4, color: '#F5C542', follow: true });
+        effect({ type: 'ring', x: p.x, y: p.y - 6, r: 28, life: 0.45, color: '#F5C542', follow: true });
+        effect({ type: 'ring', x: p.x, y: p.y - 6, r: 18, life: 0.35, color: '#FFF6C2', follow: true });
+        particles(p.x, p.y - 6, '#F5C542', 14, 70, 0.55, 2, -40);
         A.play('heal');
         break;
       case 'sunbreaker':
@@ -266,8 +276,12 @@
         enemiesInRadius(p.x, p.y - 6, 54).forEach(function (e) {
           damageEnemy(e, pow, { slow: 3, color: '#BDF4FF', kb: 6 });
         });
-        effect({ type: 'ring', x: p.x, y: p.y - 6, r: 54, life: 0.35, color: '#BDF4FF' });
-        particles(p.x, p.y - 6, '#BDF4FF', 26, 120, 0.5, 2);
+        effect({ type: 'iceBurst', x: p.x, y: p.y - 6, r: 56, life: 0.42, color: '#7FE3F0' });
+        effect({ type: 'ring', x: p.x, y: p.y - 6, r: 54, life: 0.38, color: '#E8FEFF' });
+        effect({ type: 'ring', x: p.x, y: p.y - 6, r: 36, life: 0.3, color: '#5CE1E6' });
+        particles(p.x, p.y - 6, '#BDF4FF', 28, 130, 0.5, 2);
+        particles(p.x, p.y - 6, '#FFFFFF', 12, 95, 0.35, 2);
+        G.shake = Math.max(G.shake, 2.2);
         break;
       case 'starfall':
         var n = 3 + (rank >= 3 ? 1 : 0) + (rank >= 5 ? 1 : 0);
@@ -279,20 +293,26 @@
           var mx = tgt ? tgt.x + rand(-10, 10) : p.x + Math.cos(p.aim) * 60 + rand(-30, 30);
           var my = tgt ? tgt.y - 4 + rand(-10, 10) : p.y + Math.sin(p.aim) * 60 + rand(-30, 30);
           (function (mx, my, delay) {
-            effect({ type: 'mark', x: mx, y: my, r: 34, life: 0.55 + delay, color: '#E3B5FF' });
+            effect({ type: 'mark', x: mx, y: my, r: 34, life: 0.55 + delay, color: '#C77DFF' });
+            schedule(0.28 + delay, function () {
+              effect({ type: 'comet', x: mx, y: my, sx: mx + 26, sy: my - 92, life: 0.27, color: '#E3B5FF' });
+            });
             schedule(0.55 + delay, function () {
               enemiesInRadius(mx, my, 34).forEach(function (e) {
                 damageEnemy(e, pow * 0.6, { kb: 4, color: '#E3B5FF' });
               });
-              effect({ type: 'boom', x: mx, y: my, r: 34, life: 0.3, color: '#E3B5FF' });
-              particles(mx, my, '#FFE066', 14, 110, 0.45, 2);
-              G.shake = Math.max(G.shake, 2.5);
+              effect({ type: 'boom', x: mx, y: my, r: 36, life: 0.32, color: '#C77DFF' });
+              effect({ type: 'ring', x: mx, y: my, r: 40, life: 0.34, color: '#FFE066' });
+              particles(mx, my, '#FFE066', 14, 120, 0.45, 2);
+              particles(mx, my, '#C77DFF', 10, 95, 0.4, 2);
+              G.shake = Math.max(G.shake, 3);
               A.play('slam');
             });
           })(mx, my, i * 0.12);
         }
         break;
       case 'blink':
+        var ox = p.x, oy = p.y;
         var bx = p.x, by = p.y;
         for (i = 1; i <= 14; i++) {
           var qx = p.x + Math.cos(p.aim) * (70 * i) / 14;
@@ -301,12 +321,15 @@
           bx = qx;
           by = qy;
         }
-        [{ x: p.x, y: p.y }, { x: bx, y: by }].forEach(function (pt) {
+        effect({ type: 'afterimage', x: ox, y: oy, sprite: 'hero:' + G.save.classId, frame: 0, flip: p.face < 0, life: 0.38 });
+        effect({ type: 'afterimage', x: (ox + bx) / 2, y: (oy + by) / 2, sprite: 'hero:' + G.save.classId, frame: 1, flip: p.face < 0, life: 0.24 });
+        [{ x: ox, y: oy }, { x: bx, y: by }].forEach(function (pt) {
           enemiesInRadius(pt.x, pt.y - 6, 36).forEach(function (e) {
             damageEnemy(e, pow, { kb: 8, color: '#9ED8F5' });
           });
-          effect({ type: 'boom', x: pt.x, y: pt.y - 6, r: 36, life: 0.3, color: '#9ED8F5' });
-          particles(pt.x, pt.y - 6, '#9ED8F5', 14, 90, 0.4, 2);
+          effect({ type: 'runeBurst', x: pt.x, y: pt.y - 6, r: 36, life: 0.36, color: '#5BB2FF' });
+          effect({ type: 'boom', x: pt.x, y: pt.y - 6, r: 32, life: 0.26, color: '#9ED8F5' });
+          particles(pt.x, pt.y - 6, '#DCEEFF', 14, 100, 0.4, 2);
         });
         p.x = bx;
         p.y = by;
@@ -318,8 +341,10 @@
         var spread = 0.9;
         for (i = 0; i < cnt; i++) {
           var a = p.aim - spread / 2 + (spread * i) / (cnt - 1);
-          shootPlayerProjectile('arrow', a, pow, 300, 0.6, { pierce: 1 });
+          shootPlayerProjectile('arrow', a, pow, 310, 0.62, { pierce: 1, glow: true, trailColor: '#B4EB42' });
         }
+        effect({ type: 'slash', x: p.x + Math.cos(p.aim) * 10, y: p.y - 6 + Math.sin(p.aim) * 10, r: 14, ang: p.aim, arc: 1.8, life: 0.16, color: '#DCFFE0', heavy: true });
+        particles(p.x + Math.cos(p.aim) * 8, p.y - 6 + Math.sin(p.aim) * 8, '#DCFFE0', 10, 85, 0.22, 2);
         A.play('shoot');
         break;
       case 'windtrap':
@@ -327,11 +352,13 @@
         var wx = t ? t.x : p.x + Math.cos(p.aim) * 60;
         var wy = t ? t.y : p.y + Math.sin(p.aim) * 60;
         G.traps.push({ x: wx, y: wy, r: 54, life: 4, tick: 0, pow: pow });
+        effect({ type: 'ring', x: wx, y: wy, r: 56, life: 0.35, color: '#3AD6C8' });
         break;
       case 'barrage':
         p.barrage = 2.2;
         p.barrageT = 0;
         p.barragePow = pow;
+        effect({ type: 'ring', x: p.x, y: p.y - 6, r: 22, life: 0.3, color: '#B4EB42', follow: true });
         break;
     }
   }
@@ -354,7 +381,7 @@
     p.dashDx = Math.cos(a);
     p.dashDy = Math.sin(a);
     p.dashT = 0.16;
-    p.dashCd = Math.max(0.55, 0.9 - G.d.stats.agi * 0.004);
+    p.dashCd = 3.0;
     p.iframes = Math.max(p.iframes, 0.25);
     A.play('dash');
   }
@@ -451,8 +478,12 @@
         enemiesInRadius(p.x, p.y - 4, 46).forEach(function (e) {
           damageEnemy(e, L.pow, { stun: 1.2, kb: 10, color: '#FFD23F' });
         });
+        effect({ type: 'pillar', x: p.x, y: p.y - 2, r: 22, life: 0.42, color: '#FFF3B0' });
         effect({ type: 'boom', x: p.x, y: p.y - 2, r: 46, life: 0.35, color: '#FFD23F' });
-        particles(p.x, p.y, '#C9A36B', 22, 120, 0.5, 3, 120);
+        effect({ type: 'ring', x: p.x, y: p.y - 2, r: 58, life: 0.42, color: '#FFE066' });
+        effect({ type: 'ring', x: p.x, y: p.y - 2, r: 38, life: 0.3, color: '#FFFFFF' });
+        particles(p.x, p.y, '#FFE066', 18, 130, 0.48, 2, 100);
+        particles(p.x, p.y, '#C9A36B', 18, 110, 0.5, 3, 120);
         G.shake = Math.max(G.shake, 6);
         A.play('slam');
       }
@@ -527,7 +558,8 @@
         var a = t ? Math.atan2(t.y - 4 - (p.y - 6), t.x - p.x) + rand(-0.06, 0.06) : p.aim + rand(-0.15, 0.15);
         p.aim = a;
         p.face = Math.cos(a) >= 0 ? 1 : -1;
-        shootPlayerProjectile('arrow', a, p.barragePow, 320, 0.6);
+        shootPlayerProjectile('arrow', a, p.barragePow, 325, 0.62, { glow: true, trailColor: '#B4EB42' });
+        particles(p.x + Math.cos(a) * 8, p.y - 6 + Math.sin(a) * 8, '#E9FF97', 3, 60, 0.16, 2);
         A.play('shoot');
       }
     }
@@ -1255,9 +1287,11 @@
           damageEnemy(e, t.pow, { noCrit: false, color: '#BDF4FF' });
         });
       }
-      if (Math.random() < 0.6) {
+      if (Math.random() < 0.78) {
         var a2 = Math.random() * Math.PI * 2;
-        G.particles.push({ x: t.x + Math.cos(a2) * t.r * 0.8, y: t.y + Math.sin(a2) * t.r * 0.6, vx: -Math.sin(a2) * 60, vy: Math.cos(a2) * 40, life: 0.4, max: 0.4, color: 'rgba(220,255,250,0.9)', size: 2, grav: 0 });
+        var rad = t.r * (0.45 + Math.random() * 0.48);
+        var pCol = Math.random() < 0.35 ? '#52E06B' : Math.random() < 0.6 ? '#3AD6C8' : 'rgba(220,255,245,0.92)';
+        G.particles.push({ x: t.x + Math.cos(a2) * rad, y: t.y + Math.sin(a2) * rad * 0.72, vx: -Math.sin(a2) * 72, vy: Math.cos(a2) * 44 - 8, life: 0.42, max: 0.42, color: pCol, size: Math.random() < 0.3 ? 3 : 2, grav: 0 });
       }
       if (t.life <= 0) G.traps.splice(i, 1);
     }

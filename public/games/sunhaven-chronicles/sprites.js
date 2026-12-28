@@ -67,69 +67,116 @@
     w_mage2: { cls: 'mage', H: '#F5A623', h: '#B87412', y: '#3A7BD5', k: '#F4EBD3', C: '#F5A623', c: '#8A5A12' },
   };
 
-  // ---------- Monster templates ----------
+  // ---------- Monster templates (2-frame animations) ----------
   var MON = {
     slime: [
-      '................', '................', '................', '................', '................',
-      '......KKKK......', '....KKGGGGKK....', '...KGGgWGGGGK...', '..KGGWWGGGGGGK..', '..KGGGGGGGGGGK..',
-      '.KGGKGGGGKGGGGK.', '.KGGKGGGGKGGGGK.', '.KGGGGGGGGGGGGK.', '.KgGGGGGGGGGGgK.', '..KggggggggggK..', '...KKKKKKKKKK...',
+      '................', '................', '................', '................', '......KKKK......',
+      '....KKWWWWKK....', '...KWWGGGGGGK...', '..KGWGGGGGGGGK..', '..KGGGGGGGGGGK..', '..KGGgGGGGgGGK..',
+      '.KGGKWGggGWKGGK.', '.KGGKKGGGGKKGGK.', '.KgGGGGGGGGGGgK.', '..KggggggggggK..', '..KKggggggggKK..', '...KKKKKKKKKK...',
     ],
     boar: [
       '................', '................', '................', '....K.....K.....', '...KBK...KBK....',
-      '..KBBBKKKBBBK...', '.KBBBBBBBBBBBK..', 'KWBKBBBBBBBBBBK.', 'KPPBBBBBBBBBBBK.', 'KPPBbBBBBBBBBBK.',
-      '.KKBbbBBBBBBbK..', '..KBBbbbbbbbBK..', '..KbK.KbK.KbK...', '..KK..KK..KK....', '................', '................',
+      '..KBBBKKKBBBK...', '.KBBBBBBbBBBBK..', 'KWBKBRBBBBBBBBK.', 'KPPBBBBbBBBBbBK.', 'KPPBbBBBBBBbBBK.',
+      '.KKBbbBBBBbbBbK.', '..KBBbbbbbbbBK..', '..KbK.KbK.KbK...', '..KK..KK..KK....', '................', '................',
     ],
     shaman: [
-      '.......GG.......', '......GgGG......', '.......K........', '.....KKKKK......', '....KLLLLLK.....',
-      '...KLLLLLLLK....', '...KLKLLLKLK....', '...KLLLLLLLK....', '....KLLMLLK.....', '...KMMMMMMMK....',
-      '..KMMMMMMMMMK...', '..KMMyMMMyMMK...', '...KMMMMMMMK....', '....KMK.KMK.....', '....KK...KK.....', '................',
+      '.......GG.......', '......GgGG......', '......gGK.......', '.....KKKKK......', '....KLLLLLK.....',
+      '...KLLWLLLLK....', '...KLyKLLyKLK...', '...KLLLLLLLK....', '....KLLMLLK.....', '...KMMMMmMMK....',
+      '..KMMmMMMMyMK...', '..KMMMyMMyMMK...', '...KMMmMMmMMK...', '....KMK.KMK.....', '....KK...KK.....', '................',
     ],
     wisp: [
       '................', '.......W........', '......WAW.......', '.....WAAAW......', '....WAAWAAW.....',
-      '...WAAWWWAAW....', '...AAWWWWWAA....', '..AAWKWWWKWAA...', '..AAWKWWWKWAA...', '..AAWWWWWWWAA...',
-      '...AAWWWWWAA....', '...AAAWWWAAA....', '....AAAAAAA.....', '.....A.A.A......', '................', '................',
+      '...WAAWWWAAW....', '...AAWWWWWAA....', '..AAWAKWWKAWAA..', '..AAWAKWWKAWAA..', '..AAWWWWWWWAA...',
+      '...AAWWWWWAA....', '...AAAWWWAAA....', '....AAAAAAA.....', '.....A.W.A......', '......A.A.......', '................',
     ],
     golem: [
-      '................', '....KKKKKKKK....', '...KRRRRRRRRK...', '...KRrRRRRrRK...', '...KRAKRRKARK...',
-      '...KRRRRRRRRK...', '.KKKKRRRRRRKKKK.', 'KRRRKRRAARRKRRRK', 'KRrRKRAAAARKRrRK', 'KRRRKRRAARRKRRRK',
-      '.KKKKRRRRRRKKKK.', '....KRRRRRRK....', '...KRRK..KRRK...', '...KRRK..KRRK...', '...KKKK..KKKK...', '................',
+      '................', '....KKKKKKKK....', '...KRRRRRRRRK...', '...KRrRKKRrRK...', '...KRAKRKKARK...',
+      '...KRRRRrRRRK...', '.KKKKRRRRRRKKKK.', 'KRRRKRRAARRKRRRK', 'KRrRKRAWWARRRrRK', 'KRRRKRRAARRKRRRK',
+      '.KKKKRRrRRRKKKK.', '....KRRRRRRK....', '...KRRK..KRRK...', '...KrRK..KRrK...', '...KKKK..KKKK...', '................',
     ],
     bat: [
-      '................', '................', '................', '................', '.K...........K..',
-      '.KK..K...K..KK..', '.KVK.KKKKK.KVK..', '.KVVKVVVVVKVVK..', '.KVVVVRVRVVVVK..', '..KVVVVVVVVVK...',
-      '...KVVVVVVVK....', '....KK.V.KK.....', '........K.......', '................', '................', '................',
+      '................', '................', '................', 'K..............K', 'KK...K....K...KK',
+      'KVK.KKK..KKK.KVK', 'KVVKVVKKKKVVKVVK', '.KVVKVVVVVVKVVK.', '..KVVVRVVRVVVK..', '...KVVVVVVVVK...',
+      '....KVVVVVVK....', '.....KK..KK.....', '......K..K......', '................', '................', '................',
     ],
     imp: [
       '................', '...K........K...', '...KRK....KRK...', '....KRKKKKRK....', '....KRRRRRRK....',
-      '...KRRRRRRRRK...', '...KRYKRRKYRK...', '...KRRRRRRRRK...', '....KRRWWRRK....', '...KKRRRRRRKK...',
-      '..KRKRRRRRRKRK..', '..KK.KRRRRK.KK..', '.....KRK.KRK....', '.....KK...KK.KR.', '..........K.KRK.', '...........KK...',
+      '...KRRRRRRRRK...', '...KRYKRRKYRK...', '...KRRKRRKRRK...', '....KRRWWRRK....', '...KKRRRRRRKK...',
+      '..KRKRRRRRRKRK..', '..KK.KRRRRK.KK..', '.....KRK.KRK.Y..', '.....KK...KKKOY.', '..........KK.R..', '...........KK...',
     ],
     hound: [
       '................', '................', '................', '...K............', '..KRK...........',
-      '.KRRRK..........', 'KRYRRRKKKKKKK...', 'KRRRRRRRRRRRRK..', '.KKRRRRRRRRRRRK.', '...KRRRRRRRRRRKO',
+      '.KRRRK..........', 'KRYRRRKKKKKKK...', 'KRRRRRrRRRRRRK.Y', '.KKRRrRRRRRRRrKO', '...KRRRRRRRRRRKO',
       '...KRrRRRRRRrK.O', '...KRK.KRK.KRK..', '...KK..KK..KK...', '................', '................', '................',
     ],
     dragon: [
-      '................', '..K.........K...', '.KRK.......KRK..', '.KRRK.KKK.KRRK..', '.KRRRKRRRKRRRK..',
-      '..KRRRRRRRRRK...', '..KRYKRRRKYRK...', '..KRRRRRRRRRK...', '.KWRRRRRRRRRWK..', 'KRRKRRRRRRRKRRK.',
-      'KRRRKOOOOOKRRRK.', '.KRRKOOOOOKRRK..', '..KKKOOOOOKKK...', '....KRRKRRK.....', '....KRK.KRK.....', '....KK...KK.....',
+      '................', '.K..........K...', 'KRK........KRK..', 'KRRK..KKK..KRRK.', 'KRRRKRRRRRKRRRK.',
+      'KRRRRRRRRRRRRRK.', '.KRRRYKRRKYRRK..', '..KRRRRRRRRRK...', '.KWRRROOORRRWK..', '..KKRROOOORRKK..',
+      '...KRRROOORRK...', '...KRRKOOOKRK...', '...KKKOOOOOKK...', '....KRRKRRK.....', '....KRK.KRK.....', '....KK...KK.....',
+    ],
+  };
+  var MON_B = {
+    slime: [
+      '................', '................', '................', '................', '................',
+      '................', '.....KKKKKK.....', '...KKWWWWWWKK...', '..KWWGGGGGGGGK..', '.KGWGGGGGGGGGGK.',
+      '.KGGKWGggGWKGGK.', '.KGGKKGGGGKKGGK.', '.KgGGGGGGGGGGgK.', '..KggggggggggK..', '..KKggggggggKK..', '...KKKKKKKKKK...',
+    ],
+    boar: [
+      '................', '................', '................', '................', '....K.....K.....',
+      '...KBK...KBK....', '..KBBBKKKBBBK...', '.KBBBBBBbBBBBK..', 'KWBKBYBBBBBBBBK.', 'KPPBBBBbBBBBbBK.',
+      'KPPBbBBBBBBbBBK.', '.KKBbbBBBBbbBbK.', '.KbKKbK..KbKKbK.', '.KK..KK..KK..KK.', '................', '................',
+    ],
+    shaman: [
+      '........GG......', '.......GgGG.....', '.......GK.......', '.....KKKKK......', '....KLLLLLK.....',
+      '...KLLWLLLLK....', '...KLYKLLYKLK...', '...KLLLLLLLK....', '....KLLMLLK.....', '...KMMMMmMMK....',
+      '..KMMmMMMMyMK...', '..KMMMyMMyMMK...', '...KMMmMMmMMK...', '...KMK...KMK....', '...KK.....KK....', '................',
+    ],
+    wisp: [
+      '......W.........', '.....WAW........', '.....WAAW.......', '....WAAAWW......', '...WAAWWWAAW....',
+      '...AAWWWWWAA....', '..AAWAKWWKAWAA..', '..AAWAKWWKAWAA..', '..AAWWWWWWWAA...', '...AAWWWWWAA....',
+      '...AAAWWWAAA....', '....AAAWAWA.....', '.....A.A.A......', '.......A........', '................', '................',
+    ],
+    golem: [
+      '................', '................', '....KKKKKKKK....', '...KRRRRRRRRK...', '...KRrRKKRrRK...',
+      '...KRAKRKKARK...', '.KKKKRRRRRRKKKK.', 'KRRRKRWWWRRKRRRK', 'KRrRKRAAWARRRrRK', 'KRRRKRWWWRRKRRRK',
+      '.KKKKRRrRRRKKKK.', '....KRRRRRRK....', '..KRRK....KRRK..', '..KrRK....KRrK..', '..KKKK....KKKK..', '................',
+    ],
+    bat: [
+      '................', '................', '................', '................', '.....K....K.....',
+      '....KKK..KKK....', '...KVVKKKKVVK...', '.KKVVVVVVVVVVKK.', 'KVVVVVRVVRVVVVVK', 'KVV.KVVVVVVK.VVK',
+      '.K...KVVVVK...K.', '.....KK..KK.....', '......K..K......', '................', '................', '................',
+    ],
+    imp: [
+      '................', '...K........K...', '...KRK....KRK...', '....KRKKKKRK....', '....KRRRRRRK....',
+      '...KRRRRRRRRK...', '...KRYKRRKYRK...', '...KRRKRRKRRK...', '..KKKRRWWRRKKK..', '.KRKRRRRRRRRKRK.',
+      '.KK.KRRRRRRK.KK.', '.....KRRRRK..Y..', '....KRK..KRK.OY.', '....KK....KK.R..', '...........KK...', '................',
+    ],
+    hound: [
+      '................', '................', '................', '................', '...K............',
+      '..KRK...........', '.KRRRKKKKKKK..Y.', 'KRYRRRRRRRRRK.YO', 'KRRRRRrRRRRRRKRO', '.KKRRrRRRRRRRrK.',
+      '...KRRRRRRRRRRK.', '..KRK..KRK..KRK.', '..KK...KK...KK..', '................', '................', '................',
+    ],
+    dragon: [
+      '................', '................', '....K..KK..K....', '...KRKRRRRKRK...', '..KRRRRRRRRRRK..',
+      '..KRRRYKRRKYRK..', '..KRRRRRRRRRRK..', '.KWRRROOORRRRWK.', 'KRRKKRROOORRKKRR', 'KRRRRRROOORRRRRK',
+      '.KRRKROOOORKRRK.', '..KK.KOOOOOK.KK.', '.....KOOOOOK....', '...KRRK..KRRK...', '...KRK....KRK...', '...KK......KK...',
     ],
   };
   var MON_PAL = {
-    slime: { G: '#7CD957', g: '#3E9E3A', W: '#E9FFD9' },
-    boar: { B: '#9C6B4A', b: '#6B4530', W: '#FFF6E0', P: '#F29CA3' },
-    shaman: { G: '#7CD957', g: '#3E9E3A', L: '#C9E58A', M: '#8A5A3A', y: '#F5C542' },
-    wisp: { W: '#E9FDFF', A: '#7FE3F0' },
-    golem: { R: '#8F95A8', r: '#5E6478', A: '#7FE3F0' },
-    bat: { V: '#6B4C9A', R: '#FF5A5A' },
-    imp: { R: '#E2553A', Y: '#FFE066', W: '#FFFFFF' },
-    hound: { R: '#C2452D', r: '#7A2A1C', Y: '#FFE066', O: '#FF9A3D' },
-    dragon: { R: '#D8452B', Y: '#FFE066', W: '#FFF6E0', O: '#F5A623' },
+    slime: { G: '#7CE055', g: '#2D7D2B', W: '#ECFFDE' },
+    boar: { B: '#A46F4B', b: '#633C26', W: '#FFF6E0', P: '#F29CA3', R: '#FF4A3D', Y: '#FFD23F' },
+    shaman: { G: '#7CE055', g: '#2E7D2B', L: '#D2EE90', M: '#7E4F32', m: '#52321E', y: '#FFE066', Y: '#FFFFFF', W: '#FFFFFF' },
+    wisp: { W: '#F2FEFF', A: '#6FE2F2' },
+    golem: { R: '#959CB2', r: '#555B70', A: '#6CE5F5', W: '#E8FEFF' },
+    bat: { V: '#7952B3', R: '#FF4A4A' },
+    imp: { R: '#E84D35', Y: '#FFE066', O: '#FF9A3D', W: '#FFFFFF' },
+    hound: { R: '#CC4128', r: '#6E2216', Y: '#FFE066', O: '#FF9A3D' },
+    dragon: { R: '#E04028', Y: '#FFE066', W: '#FFF6E0', O: '#FFAD33' },
   };
   var TINTS = {
-    obsidian: { B: '#4A4458', b: '#2B2638', W: '#FF9A3D', P: '#FF6B2C' },
-    aether: { R: '#5FB8C8', r: '#357A8A', A: '#FFFFFF' },
-    kingslime: { G: '#8BE05F', g: '#3E9E3A', W: '#FFF6A8' },
+    obsidian: { B: '#4C455C', b: '#272233', W: '#FFB347', P: '#FF6B2C', R: '#FF5A36', Y: '#FFE066' },
+    aether: { R: '#56B8CC', r: '#2E6D7D', A: '#E8FEFF', W: '#FFFFFF' },
+    kingslime: { G: '#8BE85E', g: '#2F8A2C', W: '#FFF7A8' },
   };
 
   function makeCanvas(w, h) {
@@ -195,7 +242,7 @@
     } else {
       var id = parts[1];
       var pal = palFor(MON_PAL[id], parts[2] ? TINTS[parts[2]] : null);
-      c = bake(MON[id], pal, flip, flash);
+      c = bake(frame && MON_B[id] ? MON_B[id] : MON[id], pal, flip, flash);
     }
     cache[ck] = c;
     return c;
