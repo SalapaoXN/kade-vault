@@ -433,6 +433,7 @@
     p.swingT -= dt;
     p.aegis -= dt;
     p.dashGhostT -= dt;
+    if (p.slow > 0) p.slow -= dt;
     if (G.buffs && G.buffs.atkElixir > 0) {
       G.buffs.atkElixir -= dt;
       if (G.buffs.atkElixir <= 0) {
@@ -524,7 +525,7 @@
         });
       }
     } else if (p.moving) {
-      var spd = G.d.move * (p.barrage > 0 ? 0.6 : 1) * (p.swingT > 0 ? 0.75 : 1);
+      var spd = G.d.move * (p.barrage > 0 ? 0.6 : 1) * (p.swingT > 0 ? 0.75 : 1) * (p.slow > 0 ? 0.62 : 1);
       p.moveAng = Math.atan2(my, mx);
       H.moveEntity(p, mx * spd * dt, my * spd * dt);
       p.walkT += dt * (4 + mag * 4);
@@ -698,10 +699,18 @@
             e.hopT = 0;
             e.st = 'idle';
             e.t = rand(0.75, 1.15);
-            particles(e.x, e.y, '#C9A36B', 8, 50, 0.3, 2);
-            effect({ type: 'ring', x: e.x, y: e.y, r: e.r + 14, life: 0.22, color: '#E6482E' });
+            particles(e.x, e.y, e.id === 'slime' ? '#7CE055' : '#C9A36B', 8, 50, 0.3, 2);
+            effect({ type: 'ring', x: e.x, y: e.y, r: e.r + 14, life: 0.22, color: e.id === 'slime' ? '#7CE055' : '#E6482E' });
             if (Math.hypot(p.x - e.x, p.y - e.y) <= e.r + 14 + p.r) {
               hurtPlayer(e.atk, e.level);
+            }
+            if (e.id === 'slime') {
+              G.hazards.push({
+                kind: 'circle', pool: true, x: e.x, y: e.y, r: e.r + 10,
+                delay: 0.12, linger: 2.5, tickEvery: 0.55, tickCd: 0.25,
+                slowPlayer: 0.55, dmg: Math.max(1, e.atk * 0.28),
+                color: '#7CE055', srcLevel: e.level,
+              });
             }
           }
         } else {
@@ -724,16 +733,35 @@
             e.st = 'charge';
             e.ct = 0.5;
             e.hitOnce = false;
+            e.emberT = 0.08;
+            e.emberCount = 0;
           }
         } else if (e.st === 'charge') {
           H.moveEntity(e, Math.cos(e.ca) * spd * 4.4 * dt, Math.sin(e.ca) * spd * 4.4 * dt);
           e.ct -= dt;
-          if (Math.random() < 0.5) particles(e.x, e.y, '#C9A36B', 1, 20, 0.3, 2);
+          if (Math.random() < 0.5) particles(e.x, e.y, e.id === 'obsidian' ? '#FF7A2C' : '#C9A36B', 1, 20, 0.3, 2);
+          if (e.id === 'obsidian') {
+            e.emberT -= dt;
+            if (e.emberT <= 0 && e.emberCount < 3) {
+              e.emberT = 0.16;
+              e.emberCount++;
+              G.hazards.push({
+                kind: 'circle', pool: true, x: e.x, y: e.y, r: 14,
+                delay: 0.08, linger: 1.8, tickEvery: 0.45, tickCd: 0.15,
+                dmg: Math.max(1, e.atk * 0.35), color: '#FF7A2C', srcLevel: e.level,
+              });
+            }
+          }
           if (!e.hitOnce && dp < e.r + p.r + 2) {
             e.hitOnce = true;
             hurtPlayer(e.atk * 1.4, e.level);
           }
           if (e.ct <= 0 || e.hitWall) {
+            effect({ type: 'ring', x: e.x, y: e.y, r: e.r + 20, life: 0.28, color: e.id === 'obsidian' ? '#FF7A2C' : '#FFD23F' });
+            particles(e.x, e.y, e.id === 'obsidian' ? '#FF7A2C' : '#C9A36B', 10, 65, 0.32, 2);
+            if (!e.hitOnce && Math.hypot(p.x - e.x, p.y - e.y) <= e.r + 20 + p.r) {
+              hurtPlayer(e.atk * 0.7, e.level);
+            }
             e.st = 'rest';
             e.rt = 0.8;
             e.cd = rand(1.8, 2.6);
@@ -757,9 +785,50 @@
           if (e.wt <= 0) {
             var aimX = e.x + Math.cos(e.ca) * 60;
             var aimY = e.y - 6 + Math.sin(e.ca) * 60;
-            enemyShoot(e, aimX, aimY, e.def.shot.speed, e.def.shot.color, 1);
-            if (e.mult > 2) enemyShoot(e, aimX, aimY, e.def.shot.speed, e.def.shot.color, 0.8, 0.28);
-            if (e.mult > 4) enemyShoot(e, aimX, aimY, e.def.shot.speed, e.def.shot.color, 0.8, -0.28);
+            if (e.id === 'shaman') {
+              e.shotAlt = !e.shotAlt;
+              if (e.shotAlt) {
+                G.hazards.push({
+                  kind: 'circle', x: tgt.x, y: tgt.y, r: 26, delay: 0.75,
+                  dmg: e.atk * 1.15, color: '#7CE055', small: true, thorn: true, srcLevel: e.level,
+                });
+                effect({ type: 'ring', x: e.x, y: e.y - 6, r: 16, life: 0.28, color: '#7CE055' });
+              } else {
+                enemyShoot(e, aimX, aimY, e.def.shot.speed, e.def.shot.color, 1);
+              }
+            } else if (e.id === 'imp') {
+              enemyShoot(e, aimX, aimY, e.def.shot.speed, e.def.shot.color, 0.9, -0.28);
+              enemyShoot(e, aimX, aimY, e.def.shot.speed, e.def.shot.color, 1, 0);
+              enemyShoot(e, aimX, aimY, e.def.shot.speed, e.def.shot.color, 0.9, 0.28);
+            } else if (e.id === 'wisp') {
+              e.wispTick = (e.wispTick || 0) + 1;
+              if (e.wispTick % 2 === 0) {
+                var side = (Math.random() < 0.5 ? 1 : -1) * (Math.PI / 2);
+                var ba = angTo(e, tgt) + side + rand(-0.35, 0.35);
+                var bdist = 32;
+                var wx = e.x + Math.cos(ba) * bdist;
+                var wy = e.y + Math.sin(ba) * bdist;
+                effect({ type: 'runeBurst', x: e.x, y: e.y - 6, r: 16, life: 0.26, color: '#6CE5F5' });
+                if (!H.blocked(wx, wy, e.r)) {
+                  e.x = wx;
+                  e.y = wy;
+                }
+                effect({ type: 'runeBurst', x: e.x, y: e.y - 6, r: 16, life: 0.26, color: '#E8FEFF' });
+                var beamAng = Math.atan2(tgt.y - (e.y - 4), tgt.x - e.x);
+                e.face = Math.cos(beamAng) >= 0 ? 1 : -1;
+                G.hazards.push({
+                  kind: 'line', x: e.x, y: e.y - 6, ang: beamAng, len: 135, w: 12,
+                  delay: 0.7, linger: 0.25, dmg: e.atk * 1.15, color: '#6CE5F5', srcLevel: e.level,
+                });
+              } else {
+                enemyShoot(e, aimX, aimY, e.def.shot.speed, e.def.shot.color, 1);
+                if (e.mult > 2) enemyShoot(e, aimX, aimY, e.def.shot.speed, e.def.shot.color, 0.8, 0.28);
+              }
+            } else {
+              enemyShoot(e, aimX, aimY, e.def.shot.speed, e.def.shot.color, 1);
+              if (e.mult > 2) enemyShoot(e, aimX, aimY, e.def.shot.speed, e.def.shot.color, 0.8, 0.28);
+              if (e.mult > 4) enemyShoot(e, aimX, aimY, e.def.shot.speed, e.def.shot.color, 0.8, -0.28);
+            }
             e.st = 'idle';
             e.cd = rand(1.6, 2.3);
           }
@@ -799,6 +868,14 @@
             e.wt = 0.65;
             e.cd = 2.4;
             G.hazards.push({ kind: 'circle', x: e.x, y: e.y - 2, r: 32, delay: 0.65, dmg: e.atk * 1.35, color: '#FF9A3D', small: true, srcLevel: e.level });
+            if (e.id === 'golem') {
+              for (var gi = 0; gi < 4; gi++) {
+                G.hazards.push({
+                  kind: 'line', x: e.x, y: e.y - 2, ang: (gi * Math.PI) / 2, len: 68, w: 12,
+                  delay: 0.75, linger: 0.22, dmg: e.atk * 1.0, color: '#6CE5F5', srcLevel: e.level,
+                });
+              }
+            }
           } else moveToward(e, tgt.x, tgt.y, spd, dt);
         }
         break;
@@ -809,18 +886,39 @@
             e.st = 'lunge';
             e.lt = 0.22;
             e.hitOnce = false;
+            if (e.id === 'hound') {
+              effect({ type: 'slash', x: e.x + Math.cos(e.ca) * 8, y: e.y - 5 + Math.sin(e.ca) * 8, r: 16, ang: e.ca, arc: 1.9, life: 0.2, color: '#FF7A2C', heavy: true });
+              particles(e.x, e.y - 4, '#FFD23F', 5, 55, 0.22, 2);
+            }
           }
         } else if (e.st === 'lunge') {
           e.lt -= dt;
           H.moveEntity(e, Math.cos(e.ca) * spd * 3.1 * dt, Math.sin(e.ca) * spd * 3.1 * dt);
+          if (e.id === 'hound' && Math.random() < 0.6) particles(e.x, e.y - 4, '#FF7A2C', 1, 25, 0.2, 2);
           if (!e.hitOnce && dp < e.r + p.r + 3) {
             e.hitOnce = true;
             hurtPlayer(e.atk, e.level);
           }
           if (e.lt <= 0 || e.hitWall) {
-            e.st = 'rest';
-            e.rt = 0.55;
-            e.cd = rand(1.1, 1.6);
+            if (e.id === 'bat') {
+              effect({ type: 'ring', x: e.x, y: e.y - 4, r: 28, life: 0.28, color: '#C77DFF' });
+              effect({ type: 'ring', x: e.x, y: e.y - 4, r: 18, life: 0.2, color: '#F5E1FF' });
+              if (!e.hitOnce && Math.hypot(p.x - e.x, p.y - e.y) <= 28 + p.r) {
+                hurtPlayer(e.atk * 0.55, e.level);
+              }
+            }
+            if (e.id === 'hound' && (e.comboStep || 0) < 1 && !e.hitWall) {
+              e.comboStep = 1;
+              e.st = 'wind';
+              e.wt = 0.28;
+              e.ca = angTo(e, tgt);
+              e.face = Math.cos(e.ca) >= 0 ? 1 : -1;
+            } else {
+              e.comboStep = 0;
+              e.st = 'rest';
+              e.rt = 0.55;
+              e.cd = rand(1.1, 1.6);
+            }
           }
         } else if (e.st === 'rest') {
           e.rt -= dt;
@@ -828,6 +926,7 @@
         } else {
           e.cd -= dt;
           if (d < 46 && e.cd <= 0) {
+            e.comboStep = 0;
             e.st = 'wind';
             e.wt = 0.35;
             e.ca = angTo(e, tgt);
@@ -1204,23 +1303,41 @@
       if (!hz.fired && hz.age >= hz.delay) {
         hz.fired = true;
         hz.fireAge = 0;
-        if (hz.dmg > 0 && hazardHits(hz, p)) hurtPlayer(hz.dmg, hz.srcLevel);
-        if (hz.kind === 'circle') {
-          particles(hz.x, hz.y, hz.color, hz.small ? 8 : 14, 90, 0.4, 2);
-          if (!hz.small) A.play('slam');
-          G.shake = Math.max(G.shake, hz.small ? 2 : 3.5);
-        } else if (hz.fire) {
-          for (var k = 0; k < 40; k++) {
-            var a = hz.ang + rand(-hz.spread / 2, hz.spread / 2);
-            var s = rand(60, 220);
-            G.particles.push({ x: hz.x, y: hz.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5, max: 0.5, color: pick(['#FF7A2C', '#FFD166', '#FF4E2C']), size: 3, grav: -20 });
+        if (hz.pool) {
+          particles(hz.x, hz.y, hz.color, 5, 35, 0.35, 2);
+        } else {
+          if (hz.dmg > 0 && hazardHits(hz, p)) hurtPlayer(hz.dmg, hz.srcLevel);
+          if (hz.kind === 'circle') {
+            particles(hz.x, hz.y, hz.color, hz.small ? 8 : 14, 90, 0.4, 2);
+            if (!hz.small) A.play('slam');
+            G.shake = Math.max(G.shake, hz.small ? 2 : 3.5);
+          } else if (hz.fire) {
+            for (var k = 0; k < 40; k++) {
+              var a = hz.ang + rand(-hz.spread / 2, hz.spread / 2);
+              var s = rand(60, 220);
+              G.particles.push({ x: hz.x, y: hz.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5, max: 0.5, color: pick(['#FF7A2C', '#FFD166', '#FF4E2C']), size: 3, grav: -20 });
+            }
+            A.play('slam');
           }
-          A.play('slam');
         }
       }
       if (hz.fired) {
         hz.fireAge += dt;
-        if (hz.linger && hz.fireAge < hz.linger && hz.dmg > 0 && !hz.hitOnce && hazardHits(hz, p)) {
+        if (hz.pool) {
+          hz.tickCd = (hz.tickCd || 0) - dt;
+          if (hz.fireAge < hz.linger && hazardHits(hz, p)) {
+            if (hz.slowPlayer) p.slow = Math.max(p.slow || 0, hz.slowPlayer);
+            if (hz.dmg > 0 && hz.tickCd <= 0) {
+              hz.tickCd = hz.tickEvery || 0.55;
+              hurtPlayer(hz.dmg, hz.srcLevel);
+            }
+          }
+          if (Math.random() < 0.14) {
+            var pa = Math.random() * Math.PI * 2;
+            var pr = Math.random() * hz.r * 0.78;
+            G.particles.push({ x: hz.x + Math.cos(pa) * pr, y: hz.y + Math.sin(pa) * pr * 0.65, vx: 0, vy: -18, life: 0.35, max: 0.35, color: hz.color, size: 2, grav: 0 });
+          }
+        } else if (hz.linger && hz.fireAge < hz.linger && hz.dmg > 0 && !hz.hitOnce && hazardHits(hz, p)) {
           hz.hitOnce = true;
           hurtPlayer(hz.dmg * 0.5, hz.srcLevel);
         }

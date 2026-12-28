@@ -1598,20 +1598,38 @@
       ctx.restore();
     });
 
-    // hazards (ground telegraphs & active beams)
+    // hazards (ground telegraphs, pools & active beams)
     G.hazards.forEach(function (hz) {
-      var p = clamp((hz.age || 0) / hz.delay, 0, 1);
+      var p = clamp((hz.age || 0) / Math.max(0.01, hz.delay), 0, 1);
       ctx.save();
-      if (hz.kind === 'circle') {
-        ctx.fillStyle = hz.fired ? 'rgba(255,255,255,0.75)' : 'rgba(230,72,46,0.22)';
+      if (hz.kind === 'circle' && hz.pool) {
+        var fade = hz.fired ? clamp(1 - (hz.fireAge || 0) / (hz.linger || 1), 0, 1) : p;
+        ctx.globalAlpha = 0.25 + fade * 0.45;
+        ctx.fillStyle = hz.color || '#7CE055';
+        ctx.beginPath();
+        ctx.ellipse(hz.x, hz.y, hz.r, hz.r * 0.72, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = hz.color || '#7CE055';
+        ctx.lineWidth = 1.5;
+        ctx.globalAlpha = 0.35 + fade * 0.55;
+        ctx.stroke();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.globalAlpha = fade * 0.4;
+        var br = 2 + Math.sin(G.time * 8 + hz.x) * 1.2;
+        ctx.beginPath();
+        ctx.arc(hz.x - hz.r * 0.28, hz.y - hz.r * 0.14, Math.max(0.8, br), 0, Math.PI * 2);
+        ctx.fill();
+      } else if (hz.kind === 'circle') {
+        var cCol = hz.thorn ? (hz.color || '#7CE055') : '#E6482E';
+        ctx.fillStyle = hz.fired ? 'rgba(255,255,255,0.75)' : (hz.thorn ? 'rgba(124,224,85,0.22)' : 'rgba(230,72,46,0.22)');
         ctx.beginPath();
         ctx.arc(hz.x, hz.y, hz.r, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = hz.fired ? '#FFFFFF' : '#E6482E';
+        ctx.strokeStyle = hz.fired ? '#FFFFFF' : cCol;
         ctx.lineWidth = 1.5;
         ctx.stroke();
         if (!hz.fired) {
-          ctx.fillStyle = 'rgba(230,72,46,0.35)';
+          ctx.fillStyle = hz.thorn ? 'rgba(124,224,85,0.38)' : 'rgba(230,72,46,0.35)';
           ctx.beginPath();
           ctx.arc(hz.x, hz.y, hz.r * p, 0, Math.PI * 2);
           ctx.fill();
@@ -1619,13 +1637,17 @@
       } else if (hz.kind === 'line') {
         ctx.translate(hz.x, hz.y);
         ctx.rotate(hz.ang);
-        ctx.fillStyle = hz.fired ? hz.color : 'rgba(230,72,46,0.28)';
+        ctx.fillStyle = hz.fired ? hz.color : 'rgba(230,72,46,0.26)';
         ctx.fillRect(0, -hz.w / 2, hz.len, hz.w);
         if (hz.fired) {
           ctx.fillStyle = '#FFFFFF';
           ctx.fillRect(0, -hz.w * 0.25, hz.len, hz.w * 0.5);
         } else {
-          ctx.fillStyle = 'rgba(230,72,46,0.5)';
+          ctx.strokeStyle = hz.color || '#E6482E';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(0, -hz.w / 2, hz.len, hz.w);
+          ctx.fillStyle = hz.color || 'rgba(230,72,46,0.5)';
+          ctx.globalAlpha = 0.45;
           ctx.fillRect(0, (-hz.w / 2) * p, hz.len, hz.w * p);
         }
       } else if (hz.kind === 'cone') {
