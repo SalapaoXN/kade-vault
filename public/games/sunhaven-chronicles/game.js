@@ -2023,51 +2023,351 @@
         var sx0 = Math.round(o.x);
         var sy0 = Math.round(o.y);
         var ready = !(o.cd > 0);
-        var auraCol = o.kind === 'spring' ? 'rgba(124,255,138,' : o.kind === 'obelisk' ? 'rgba(108,229,245,' : 'rgba(255,154,61,';
-        ctx.fillStyle = 'rgba(0,0,0,0.32)';
+        var pulse = 0.5 + 0.5 * Math.sin(G.time * 4 + sx0);
+        var auraCol = o.kind === 'spring' ? 'rgba(124,255,138,' : o.kind === 'obelisk' ? 'rgba(108,229,245,' : 'rgba(255,138,43,';
+        // Soft ground shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.34)';
         ctx.beginPath();
-        ctx.ellipse(sx0, sy0 + 2, 11, 4.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(sx0, sy0 + 2, 15, 6, 0, 0, Math.PI * 2);
         ctx.fill();
+        // Ambient aura glow when ready
         if (ready) {
-          var sg = 0.22 + 0.14 * Math.sin(G.time * 5 + sx0);
+          var sg = 0.18 + 0.12 * pulse;
           ctx.fillStyle = auraCol + sg.toFixed(2) + ')';
           ctx.beginPath();
-          ctx.arc(sx0, sy0 - 8, 16, 0, Math.PI * 2);
+          ctx.arc(sx0, sy0 - 13, 21, 0, Math.PI * 2);
           ctx.fill();
         }
-        // Stone pedestal
-        ctx.fillStyle = '#2B2233';
-        ctx.fillRect(sx0 - 9, sy0 - 5, 18, 7);
-        ctx.fillStyle = '#8F95A8';
-        ctx.fillRect(sx0 - 8, sy0 - 4, 16, 4);
+        // Circular carved stone dais
+        var daisOuter = o.kind === 'brazier' ? '#1A1320' : '#242030';
+        var daisMid = o.kind === 'brazier'
+          ? (ready ? '#4A3B54' : '#322B3A')
+          : o.kind === 'obelisk'
+            ? (ready ? '#566480' : '#3D4454')
+            : (ready ? '#6E8072' : '#4C5450');
+        var daisTop = o.kind === 'brazier'
+          ? (ready ? '#6A5674' : '#403848')
+          : o.kind === 'obelisk'
+            ? (ready ? '#798AA8' : '#4E5668')
+            : (ready ? '#90A894' : '#5F6A64');
+        ctx.fillStyle = daisOuter;
+        ctx.beginPath();
+        ctx.ellipse(sx0, sy0 + 1, 13, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = daisMid;
+        ctx.beginPath();
+        ctx.ellipse(sx0, sy0, 12, 4.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = daisTop;
+        ctx.beginPath();
+        ctx.ellipse(sx0, sy0 - 0.5, 9, 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Carved notches along front edge of dais
+        ctx.fillStyle = daisOuter;
+        ctx.fillRect(sx0 - 7, sy0 + 2, 1, 2);
+        ctx.fillRect(sx0 - 2, sy0 + 3, 1, 2);
+        ctx.fillRect(sx0 + 2, sy0 + 3, 1, 2);
+        ctx.fillRect(sx0 + 7, sy0 + 2, 1, 2);
+
         if (o.kind === 'spring') {
-          ctx.fillStyle = ready ? '#5CE1E6' : '#4A5568';
-          ctx.fillRect(sx0 - 6, sy0 - 8, 12, 4);
-          ctx.fillStyle = ready ? '#E8FEFF' : '#718096';
-          ctx.fillRect(sx0 - 3, sy0 - 14, 6, 8);
-          ctx.fillStyle = '#797E99';
-          ctx.fillRect(sx0 - 7, sy0 - 15, 2, 11);
-          ctx.fillRect(sx0 + 5, sy0 - 15, 2, 11);
-          ctx.fillRect(sx0 - 7, sy0 - 17, 14, 3);
-        } else if (o.kind === 'obelisk') {
-          var obBob = ready ? Math.sin(G.time * 4) * 2 : 0;
-          ctx.fillStyle = '#2B2233';
-          ctx.fillRect(sx0 - 5, Math.round(sy0 - 20 + obBob), 10, 15);
-          ctx.fillStyle = ready ? '#56B8CC' : '#4A5568';
-          ctx.fillRect(sx0 - 4, Math.round(sy0 - 19 + obBob), 8, 13);
-          ctx.fillStyle = ready ? '#E8FEFF' : '#718096';
-          ctx.fillRect(sx0 - 1, Math.round(sy0 - 16 + obBob), 2, 7);
-        } else {
-          ctx.fillStyle = '#3B3547';
-          ctx.fillRect(sx0 - 7, sy0 - 11, 14, 7);
-          ctx.fillStyle = '#D4AF37';
-          ctx.fillRect(sx0 - 6, sy0 - 10, 12, 2);
+          // Flanking stone lanterns
+          [-13, 13].forEach(function (lx) {
+            ctx.fillStyle = '#243025';
+            ctx.fillRect(sx0 + lx - 2, sy0 - 6, 4, 6);
+            ctx.fillStyle = ready ? '#7E9180' : '#4B544E';
+            ctx.fillRect(sx0 + lx - 1, sy0 - 5, 2, 4);
+            ctx.fillStyle = '#243025';
+            ctx.fillRect(sx0 + lx - 2, sy0 - 8, 4, 2);
+            ctx.fillStyle = ready ? '#7CFF8A' : '#3E4842';
+            ctx.fillRect(sx0 + lx - 1, sy0 - 7, 2, 2);
+            if (ready) {
+              ctx.fillStyle = '#E8FFDD';
+              ctx.fillRect(sx0 + lx, sy0 - 7, 1, 1);
+            }
+          });
+          // Emerald spring basin
+          ctx.fillStyle = '#243025';
+          ctx.fillRect(sx0 - 6, sy0 - 5, 12, 5);
+          ctx.fillStyle = ready ? '#7D8E7E' : '#4A544E';
+          ctx.fillRect(sx0 - 5, sy0 - 4, 10, 3);
+          ctx.fillStyle = ready ? '#1C8E64' : '#313E3A';
+          ctx.fillRect(sx0 - 4, sy0 - 4, 8, 2);
           if (ready) {
-            var fb = Math.sin(G.time * 12) * 1.5;
-            ctx.fillStyle = '#FF6B2C';
-            ctx.fillRect(sx0 - 5, Math.round(sy0 - 17 + fb), 10, 7);
-            ctx.fillStyle = '#FFE066';
-            ctx.fillRect(sx0 - 3, Math.round(sy0 - 15 + fb), 6, 5);
+            var rip = Math.round(Math.sin(G.time * 5 + sx0) * 1.5);
+            ctx.fillStyle = '#6BFFB0';
+            ctx.fillRect(sx0 - 3, sy0 - 4, 6, 1);
+            ctx.fillStyle = '#D9FFEC';
+            ctx.fillRect(sx0 - 1 + rip, sy0 - 4, 2, 1);
+          }
+          // Twin mossy stone pillars
+          [-10, 5].forEach(function (px) {
+            ctx.fillStyle = '#243025';
+            ctx.fillRect(sx0 + px, sy0 - 24, 5, 22);
+            ctx.fillStyle = ready ? '#6D7F70' : '#4B5550';
+            ctx.fillRect(sx0 + px + 1, sy0 - 23, 3, 20);
+            ctx.fillStyle = ready ? '#92A894' : '#5F6A64';
+            ctx.fillRect(sx0 + px + 1, sy0 - 23, 1, 19);
+            // Pillar base plinth
+            ctx.fillStyle = '#243025';
+            ctx.fillRect(sx0 + px - 1, sy0 - 4, 7, 3);
+            ctx.fillStyle = ready ? '#7E9180' : '#505A54';
+            ctx.fillRect(sx0 + px, sy0 - 3, 5, 1);
+          });
+          // Archway lintel & keystone
+          ctx.fillStyle = '#243025';
+          ctx.fillRect(sx0 - 11, sy0 - 27, 22, 5);
+          ctx.fillStyle = ready ? '#6D7F70' : '#4B5550';
+          ctx.fillRect(sx0 - 10, sy0 - 26, 20, 3);
+          ctx.fillStyle = ready ? '#92A894' : '#5F6A64';
+          ctx.fillRect(sx0 - 9, sy0 - 26, 18, 1);
+          // Keystone crest
+          ctx.fillStyle = '#243025';
+          ctx.fillRect(sx0 - 3, sy0 - 29, 6, 4);
+          ctx.fillStyle = ready ? '#48A85B' : '#3E4C42';
+          ctx.fillRect(sx0 - 2, sy0 - 28, 4, 2);
+          if (ready) {
+            ctx.fillStyle = '#8CFF9C';
+            ctx.fillRect(sx0 - 1, sy0 - 28, 2, 1);
+          }
+          // Glowing vines & blossoms wrapped around archway
+          ctx.fillStyle = ready ? '#2E7D44' : '#39463D';
+          ctx.fillRect(sx0 - 9, sy0 - 21, 2, 2);
+          ctx.fillRect(sx0 - 8, sy0 - 18, 2, 3);
+          ctx.fillRect(sx0 - 9, sy0 - 13, 2, 4);
+          ctx.fillRect(sx0 - 8, sy0 - 8, 2, 3);
+          ctx.fillRect(sx0 + 7, sy0 - 22, 2, 3);
+          ctx.fillRect(sx0 + 6, sy0 - 17, 2, 3);
+          ctx.fillRect(sx0 + 7, sy0 - 12, 2, 4);
+          ctx.fillRect(sx0 + 6, sy0 - 7, 2, 2);
+          ctx.fillRect(sx0 - 7, sy0 - 25, 14, 2);
+          ctx.fillRect(sx0 - 4, sy0 - 23, 2, 2);
+          ctx.fillRect(sx0 + 3, sy0 - 23, 2, 2);
+          if (ready) {
+            // Luminous leaves
+            ctx.fillStyle = '#7CFF8A';
+            ctx.fillRect(sx0 - 9, sy0 - 17, 1, 1);
+            ctx.fillRect(sx0 + 8, sy0 - 15, 1, 1);
+            ctx.fillRect(sx0 - 3, sy0 - 22, 1, 1);
+            ctx.fillRect(sx0 + 4, sy0 - 22, 1, 1);
+            // Blossoms
+            ctx.fillStyle = '#FF9EE0';
+            ctx.fillRect(sx0 - 8, sy0 - 20, 2, 2);
+            ctx.fillRect(sx0 + 7, sy0 - 19, 2, 2);
+            ctx.fillRect(sx0 - 6, sy0 - 26, 2, 2);
+            ctx.fillRect(sx0 + 5, sy0 - 26, 2, 2);
+            ctx.fillStyle = '#FFEAF8';
+            ctx.fillRect(sx0 - 8, sy0 - 20, 1, 1);
+            ctx.fillRect(sx0 + 7, sy0 - 19, 1, 1);
+            ctx.fillRect(sx0 - 6, sy0 - 26, 1, 1);
+            ctx.fillRect(sx0 + 5, sy0 - 26, 1, 1);
+            // Animated orbiting fireflies
+            for (var fi = 0; fi < 5; fi++) {
+              var fa = G.time * 1.9 + fi * 1.256 + sx0 * 0.1;
+              var fx = sx0 + Math.cos(fa) * (10 + (fi % 2) * 3);
+              var fy = sy0 - 14 + Math.sin(fa * 1.6) * 7;
+              ctx.fillStyle = 'rgba(180,255,140,0.45)';
+              ctx.fillRect(Math.round(fx) - 1, Math.round(fy) - 1, 3, 3);
+              ctx.fillStyle = '#F2FF9E';
+              ctx.fillRect(Math.round(fx), Math.round(fy), 1, 1);
+            }
+          }
+        } else if (o.kind === 'obelisk') {
+          // Flanking runic braziers
+          [-13, 13].forEach(function (lx) {
+            ctx.fillStyle = '#1A1D2B';
+            ctx.fillRect(sx0 + lx - 2, sy0 - 6, 4, 6);
+            ctx.fillStyle = ready ? '#566480' : '#3B4252';
+            ctx.fillRect(sx0 + lx - 1, sy0 - 5, 2, 4);
+            ctx.fillStyle = ready ? '#6CE5F5' : '#3E4756';
+            ctx.fillRect(sx0 + lx - 1, sy0 - 7, 2, 2);
+            if (ready) {
+              var lb = Math.round(Math.sin(G.time * 9 + lx) * 1);
+              ctx.fillStyle = '#E8FEFF';
+              ctx.fillRect(sx0 + lx, sy0 - 8 + lb, 1, 2);
+            }
+          });
+          // Twin cracked ancient runic pillars
+          [-10, 5].forEach(function (px, idx) {
+            ctx.fillStyle = '#1A1D2B';
+            ctx.fillRect(sx0 + px, sy0 - 26, 5, 24);
+            ctx.fillStyle = ready ? '#4E5B78' : '#383F52';
+            ctx.fillRect(sx0 + px + 1, sy0 - 25, 3, 22);
+            ctx.fillStyle = ready ? '#798AA8' : '#4D556B';
+            ctx.fillRect(sx0 + px + 1, sy0 - 25, 1, 21);
+            // Pointed ancient crown
+            ctx.fillStyle = '#1A1D2B';
+            ctx.fillRect(sx0 + px + 1, sy0 - 28, 3, 2);
+            ctx.fillStyle = ready ? '#798AA8' : '#4D556B';
+            ctx.fillRect(sx0 + px + 2, sy0 - 27, 1, 1);
+            // Pillar base plinth
+            ctx.fillStyle = '#1A1D2B';
+            ctx.fillRect(sx0 + px - 1, sy0 - 4, 7, 3);
+            ctx.fillStyle = ready ? '#5E6E8E' : '#42495C';
+            ctx.fillRect(sx0 + px, sy0 - 3, 5, 1);
+            // Cracks
+            ctx.fillStyle = '#1A1D2B';
+            if (idx === 0) {
+              ctx.fillRect(sx0 + px + 2, sy0 - 19, 2, 1);
+              ctx.fillRect(sx0 + px + 1, sy0 - 18, 1, 1);
+              ctx.fillRect(sx0 + px + 3, sy0 - 10, 1, 2);
+            } else {
+              ctx.fillRect(sx0 + px + 1, sy0 - 15, 2, 1);
+              ctx.fillRect(sx0 + px + 3, sy0 - 14, 1, 1);
+              ctx.fillRect(sx0 + px + 2, sy0 - 21, 1, 2);
+            }
+            // Engraved glowing rune glyphs
+            ctx.fillStyle = ready ? (pulse > 0.35 ? '#7FE3F0' : '#46B4C8') : '#3E485A';
+            ctx.fillRect(sx0 + px + 2, sy0 - 22, 1, 2);
+            ctx.fillRect(sx0 + px + 2, sy0 - 16, 1, 3);
+            ctx.fillRect(sx0 + px + 2, sy0 - 11, 1, 2);
+            ctx.fillRect(sx0 + px + 2, sy0 - 7, 1, 2);
+          });
+          // Crackling cyan arcane lightning arc between pillar tops when ready
+          if (ready) {
+            var arcY = sy0 - 23;
+            var j1 = Math.sin(G.time * 28 + sx0) * 2.5;
+            var j2 = Math.cos(G.time * 34 + sx0 * 1.3) * 3;
+            var j3 = Math.sin(G.time * 41 + sx0 * 0.7) * 2.5;
+            ctx.save();
+            ctx.strokeStyle = 'rgba(108,229,245,0.55)';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(sx0 - 5, arcY);
+            ctx.lineTo(sx0 - 2, arcY + j1);
+            ctx.lineTo(sx0, arcY + j2);
+            ctx.lineTo(sx0 + 2, arcY + j3);
+            ctx.lineTo(sx0 + 5, arcY);
+            ctx.stroke();
+            ctx.strokeStyle = '#E8FEFF';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(sx0 - 5, arcY);
+            ctx.lineTo(sx0 - 2, arcY + j1);
+            ctx.lineTo(sx0, arcY + j2);
+            ctx.lineTo(sx0 + 2, arcY + j3);
+            ctx.lineTo(sx0 + 5, arcY);
+            ctx.stroke();
+            ctx.restore();
+          }
+          // Hovering rune core
+          var obBob = ready ? Math.sin(G.time * 3.8 + sx0) * 2 : 0;
+          var cy0 = Math.round(sy0 - 12 + obBob);
+          ctx.fillStyle = '#1A1D2B';
+          ctx.fillRect(sx0 - 4, cy0 - 3, 8, 6);
+          ctx.fillRect(sx0 - 2, cy0 - 5, 4, 10);
+          ctx.fillStyle = ready ? '#3CC8DE' : '#4A5568';
+          ctx.fillRect(sx0 - 3, cy0 - 2, 6, 4);
+          ctx.fillRect(sx0 - 1, cy0 - 4, 2, 8);
+          ctx.fillStyle = ready ? '#E8FEFF' : '#718096';
+          ctx.fillRect(sx0 - 1, cy0 - 2, 2, 4);
+          if (ready) {
+            ctx.fillStyle = '#7FE3F0';
+            ctx.fillRect(sx0 - 2, cy0 - 1, 1, 2);
+            ctx.fillRect(sx0 + 1, cy0 - 1, 1, 2);
+          }
+        } else {
+          // brazier — Ember Spire: Dark obsidian & gold horned archway
+          // Flanking iron fire braziers
+          [-13, 13].forEach(function (lx) {
+            ctx.fillStyle = '#18121E';
+            ctx.fillRect(sx0 + lx - 2, sy0 - 6, 4, 6);
+            ctx.fillStyle = '#3B3547';
+            ctx.fillRect(sx0 + lx - 1, sy0 - 5, 2, 4);
+            ctx.fillStyle = ready ? '#D4AF37' : '#6B5D38';
+            ctx.fillRect(sx0 + lx - 2, sy0 - 6, 4, 1);
+            if (ready) {
+              var lf = Math.round(Math.sin(G.time * 14 + lx) * 1);
+              ctx.fillStyle = '#FF5A1F';
+              ctx.fillRect(sx0 + lx - 1, sy0 - 9 + lf, 2, 3);
+              ctx.fillStyle = '#FFE066';
+              ctx.fillRect(sx0 + lx, sy0 - 8 + lf, 1, 2);
+            }
+          });
+          // Twin obsidian pillars with gold trim collars
+          [-10, 5].forEach(function (px) {
+            ctx.fillStyle = '#18121E';
+            ctx.fillRect(sx0 + px, sy0 - 22, 5, 20);
+            ctx.fillStyle = ready ? '#2E253A' : '#292430';
+            ctx.fillRect(sx0 + px + 1, sy0 - 21, 3, 18);
+            ctx.fillStyle = ready ? '#4E3F60' : '#3C3545';
+            ctx.fillRect(sx0 + px + 1, sy0 - 21, 1, 17);
+            // Gold trim collars
+            ctx.fillStyle = ready ? '#D4AF37' : '#6B5D38';
+            ctx.fillRect(sx0 + px, sy0 - 18, 5, 2);
+            ctx.fillRect(sx0 + px, sy0 - 8, 5, 2);
+            // Base plinth
+            ctx.fillStyle = '#18121E';
+            ctx.fillRect(sx0 + px - 1, sy0 - 4, 7, 3);
+            ctx.fillStyle = ready ? '#D4AF37' : '#6B5D38';
+            ctx.fillRect(sx0 + px, sy0 - 3, 5, 1);
+          });
+          // Obsidian arch lintel & outward horns
+          ctx.fillStyle = '#18121E';
+          ctx.fillRect(sx0 - 11, sy0 - 25, 22, 4);
+          ctx.fillStyle = ready ? '#2E253A' : '#292430';
+          ctx.fillRect(sx0 - 10, sy0 - 24, 20, 2);
+          ctx.fillStyle = ready ? '#D4AF37' : '#6B5D38';
+          ctx.fillRect(sx0 - 10, sy0 - 24, 20, 1);
+          // Horned tips
+          ctx.fillStyle = '#18121E';
+          ctx.fillRect(sx0 - 13, sy0 - 26, 3, 3);
+          ctx.fillRect(sx0 - 14, sy0 - 29, 3, 3);
+          ctx.fillRect(sx0 + 10, sy0 - 26, 3, 3);
+          ctx.fillRect(sx0 + 11, sy0 - 29, 3, 3);
+          ctx.fillStyle = ready ? '#D4AF37' : '#6B5D38';
+          ctx.fillRect(sx0 - 13, sy0 - 28, 1, 2);
+          ctx.fillRect(sx0 + 12, sy0 - 28, 1, 2);
+          // Center gold solar crest
+          ctx.fillStyle = '#18121E';
+          ctx.fillRect(sx0 - 3, sy0 - 28, 6, 4);
+          ctx.fillStyle = ready ? '#D4AF37' : '#6B5D38';
+          ctx.fillRect(sx0 - 2, sy0 - 27, 4, 2);
+          if (ready) {
+            ctx.fillStyle = '#FFF099';
+            ctx.fillRect(sx0 - 1, sy0 - 27, 2, 1);
+          }
+          // Dark iron chains suspending the solar/ember orb
+          ctx.fillStyle = '#24202B';
+          ctx.fillRect(sx0 - 5, sy0 - 21, 1, 2);
+          ctx.fillRect(sx0 - 4, sy0 - 19, 1, 2);
+          ctx.fillRect(sx0 + 4, sy0 - 21, 1, 2);
+          ctx.fillRect(sx0 + 3, sy0 - 19, 1, 2);
+          ctx.fillStyle = '#625A6E';
+          ctx.fillRect(sx0 - 5, sy0 - 20, 1, 1);
+          ctx.fillRect(sx0 + 4, sy0 - 20, 1, 1);
+          // Suspended blazing solar/ember orb
+          var obf = ready ? Math.round(Math.sin(G.time * 10 + sx0) * 1) : 0;
+          var oy0 = sy0 - 16 + obf;
+          ctx.fillStyle = ready ? 'rgba(255,90,26,0.45)' : 'rgba(0,0,0,0.2)';
+          ctx.beginPath();
+          ctx.arc(sx0, oy0, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = ready ? '#FF4E1A' : '#322C38';
+          ctx.fillRect(sx0 - 3, oy0 - 3, 6, 6);
+          ctx.fillStyle = ready ? '#FF9A3D' : '#453F4D';
+          ctx.fillRect(sx0 - 2, oy0 - 2, 4, 4);
+          if (ready) {
+            ctx.fillStyle = '#FFF29C';
+            ctx.fillRect(sx0 - 1, oy0 - 1, 2, 2);
+          }
+          // Gold-rimmed fire brazier on dais
+          ctx.fillStyle = '#18121E';
+          ctx.fillRect(sx0 - 6, sy0 - 6, 12, 5);
+          ctx.fillStyle = '#3B3547';
+          ctx.fillRect(sx0 - 5, sy0 - 5, 10, 3);
+          ctx.fillStyle = ready ? '#D4AF37' : '#6B5D38';
+          ctx.fillRect(sx0 - 5, sy0 - 6, 10, 2);
+          if (ready) {
+            var fb = Math.round(Math.sin(G.time * 13 + sx0) * 1.2);
+            ctx.fillStyle = '#FF5A1F';
+            ctx.fillRect(sx0 - 4, sy0 - 9 + fb, 8, 4);
+            ctx.fillStyle = '#FF9A3D';
+            ctx.fillRect(sx0 - 3, sy0 - 8 + fb, 6, 3);
+            ctx.fillStyle = '#FFF08A';
+            ctx.fillRect(sx0 - 2, sy0 - 7 + fb, 4, 2);
+          } else {
+            ctx.fillStyle = '#4A4652';
+            ctx.fillRect(sx0 - 3, sy0 - 6, 6, 1);
           }
         }
       } else if (item.kind === 'prop') {
@@ -2472,7 +2772,7 @@
       var stxt = sh.cd > 0 ? sh.name + ' (' + Math.ceil(sh.cd) + 's)' : sh.name;
       var sbg = sh.cd > 0 ? 'rgba(28,34,48,0.85)' : sh.kind === 'spring' ? '#7CFF8A' : sh.kind === 'obelisk' ? '#7FE3F0' : '#FF9A3D';
       var sfg = sh.cd > 0 ? '#9AA0A6' : '#141926';
-      drawTag(sh.x, sh.y - 22, stxt, sbg, sfg);
+      drawTag(sh.x, sh.y - 32, stxt, sbg, sfg);
     });
     if (G.save) {
       var lfs = Math.round(9 * view.dpr);

@@ -684,23 +684,36 @@
       id = pick(tough);
     } else {
       lv = clamp(Math.round(pLv + t * 4 + rand(-0.6, 0.6)), zMin, Math.min(zMax, pLv + 4));
-      var eligible = ids.filter(function (mid) {
-        var lr = D.MONSTERS[mid].lvRange || [1, D.MAX_LEVEL];
-        return lr[0] <= lv;
-      });
-      var pool = eligible.length ? eligible : ids;
-      var best = pool[0];
-      var bestDist = 999;
-      pool.forEach(function (mid) {
+      var questTargets = {};
+      var activeQ = G.save && G.save.quest;
+      if (activeQ && D.QUESTS) {
+        var qDef = D.QUESTS.filter(function (q) { return q.id === activeQ.id; })[0];
+        if (qDef && qDef.zone === G.zoneId && qDef.goals) {
+          qDef.goals.forEach(function (g, gi) {
+            if (g.kind === 'kill' && (activeQ.counts[gi] || 0) < g.count) {
+              questTargets[g.target] = true;
+            }
+          });
+        }
+      }
+      var weights = ids.map(function (mid) {
         var lr = D.MONSTERS[mid].lvRange || [1, D.MAX_LEVEL];
         var midLv = (lr[0] + lr[1]) / 2;
-        var dd = Math.abs(midLv - lv) + rand(-0.8, 0.8);
-        if (dd < bestDist) {
-          bestDist = dd;
-          best = mid;
-        }
+        var w = Math.max(0.25, 1.4 / (1 + Math.abs(midLv - lv) * 0.45));
+        if (questTargets[mid]) w *= 1.8;
+        return w;
       });
-      id = best;
+      var totalW = 0;
+      for (var wi = 0; wi < weights.length; wi++) totalW += weights[wi];
+      var roll = Math.random() * totalW;
+      id = ids[ids.length - 1];
+      for (var si = 0; si < ids.length; si++) {
+        roll -= weights[si];
+        if (roll <= 0) {
+          id = ids[si];
+          break;
+        }
+      }
     }
     spawnEnemy(id, pt.x, pt.y, { level: lv, elite: isElite });
   }
